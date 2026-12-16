@@ -1,4 +1,5 @@
 import "dotenv/config";
+import crypto from "crypto";
 import express from "express";
 import fs from "fs";
 import path from "path";
@@ -9,7 +10,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = "gemini-4-hydrogen";
+const PRIMARY_MODEL = "gemini-4-hydrogen";
+const SECONDARY_MODEL = "gemini-3.5-flash-lite";
 const MEDIAPIPE_TASK_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
@@ -30,22 +32,30 @@ function createGeminiClient() {
   });
 }
 
-async function callWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+async function callWithFallback<T>(
+  fn: (model: string, signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const sequence = [PRIMARY_MODEL, SECONDARY_MODEL, PRIMARY_MODEL];
   let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+
+  for (let i = 0; i < sequence.length; i++) {
+    const model = sequence[i];
     try {
-      return await fn();
+      const signal = AbortSignal.timeout(22_000);
+      return await fn(model, signal);
     } catch (err: unknown) {
       lastError = err;
       const status =
         typeof err === "object" && err !== null && "status" in err
           ? Number((err as { status?: number }).status)
           : 0;
-      const isRetryable = status === 503 || status === 502 || status === 500 || status === 429;
-      if (!isRetryable || attempt === maxRetries) {
+      const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+      const isTransient =
+        isTimeout || status === 503 || status === 502 || status === 500 || status === 429;
+      if (!isTransient || i === sequence.length - 1) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 600 * Math.pow(2, attempt)));
+      await new Promise((resolve) => setTimeout(resolve, 400 * (i + 1)));
     }
   }
   throw lastError;
@@ -54,10 +64,184 @@ async function callWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T
 const VALID_SHAPES = ["oval", "round", "square", "oblong", "heart", "diamond", "triangle"] as const;
 const VALID_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const VALID_PREFS = new Set(["neutral", "female", "male"]);
+const VALID_BEARD_KEYS = [
+  "heavy_stubble",
+  "short_boxed",
+  "corporate_full",
+  "ducktail",
+  "balbo",
+  "van_dyke",
+  "full_goatee",
+  "garibaldi",
+  "anchor",
+  "verdi",
+] as const;
+const VALID_FRAME_KEYS = [
+  "rectangular",
+  "wayfarer",
+  "browline",
+  "aviator",
+  "round_classic",
+  "cat_eye",
+  "geometric_hex",
+  "oval_slim",
+  "oversized_square",
+  "rimless",
+] as const;
+
+const ADMIN_SESSION_SECRET =
+  process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+const ADMIN_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
+const MAX_SERVER_LOGS = 1000;
+const VALID_LOG_CATEGORIES = new Set(["navigation", "scroll", "interaction", "camera", "history", "pwa"]);
+const VALID_LOG_SECTIONS = new Set([
+  "اسکن دوربین",
+  "نتیجه تحلیل",
+  "راهنمای عینک",
+  "مدل‌های ریش",
+  "اطلس و تاریخچه",
+]);
+
+interface ServerBehaviorLog {
+  id: string;
+  clientSessionId: string;
+  installDeviceId?: string;
+  timestamp: string;
+  timeFormatted: string;
+  category: "navigation" | "scroll" | "interaction" | "camera" | "history" | "pwa";
+  section: string;
+  action: string;
+  details: string;
+  scrollY: number;
+  scrollPercent: number;
+  viewport: string;
+}
+
+const serverBehaviorLogs: ServerBehaviorLog[] = [];
+const installedPwaDevices = new Set<string>();
+const revokedAdminTokens = new Set<string>();
+const adminLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+let claimedAdminCredential: { salt: string; hash: string } | null = null;
+
+function isEnvPasscodeConfigured(): boolean {
+  return typeof process.env.ADMIN_PASSCODE === "string" && process.env.ADMIN_PASSCODE.trim().length > 0;
+}
+
+function isAdminConfigured(): boolean {
+  return isEnvPasscodeConfigured() || claimedAdminCredential !== null;
+}
+
+function timingSafeTextEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash("sha256").update(a, "utf8").digest();
+  const hashB = crypto.createHash("sha256").update(b, "utf8").digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function hashPasscodeScrypt(passcode: string, saltHex: string): Buffer {
+  return crypto.scryptSync(passcode, Buffer.from(saltHex, "hex"), 64);
+}
+
+function verifyAdminPasscode(inputPasscode: string): boolean {
+  if (isEnvPasscodeConfigured()) {
+    return timingSafeTextEqual(inputPasscode, process.env.ADMIN_PASSCODE!.trim());
+  }
+  if (!claimedAdminCredential) {
+    return false;
+  }
+  const derived = hashPasscodeScrypt(inputPasscode, claimedAdminCredential.salt);
+  const stored = Buffer.from(claimedAdminCredential.hash, "hex");
+  return derived.length === stored.length && crypto.timingSafeEqual(derived, stored);
+}
+
+function createAdminBearerToken(): string {
+  const payload = {
+    role: "admin",
+    jti: crypto.randomBytes(12).toString("hex"),
+    exp: Date.now() + ADMIN_TOKEN_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", ADMIN_SESSION_SECRET)
+    .update(encoded)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+function verifyAdminBearerToken(authHeader: string | undefined): { valid: boolean; jti?: string } {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return { valid: false };
+  }
+  const token = authHeader.slice(7).trim();
+  const parts = token.split(".");
+  if (parts.length !== 2) return { valid: false };
+  const [encoded, sig] = parts;
+  const expectedSig = crypto
+    .createHmac("sha256", ADMIN_SESSION_SECRET)
+    .update(encoded)
+    .digest("base64url");
+  if (!timingSafeTextEqual(sig, expectedSig)) {
+    return { valid: false };
+  }
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as {
+      role?: string;
+      jti?: string;
+      exp?: number;
+    };
+    if (
+      payload.role !== "admin" ||
+      typeof payload.jti !== "string" ||
+      typeof payload.exp !== "number" ||
+      payload.exp < Date.now() ||
+      revokedAdminTokens.has(payload.jti)
+    ) {
+      return { valid: false };
+    }
+    return { valid: true, jti: payload.jti };
+  } catch {
+    return { valid: false };
+  }
+}
+
+function getClientIpKey(req: express.Request): string {
+  const fwd = req.headers["x-forwarded-for"];
+  const ip = Array.isArray(fwd) ? fwd[0] : typeof fwd === "string" ? fwd.split(",")[0] : req.ip;
+  return (ip || "unknown").trim();
+}
+
+function checkLoginRateLimit(ipKey: string): boolean {
+  const now = Date.now();
+  const entry = adminLoginAttempts.get(ipKey);
+  if (!entry || entry.resetAt < now) {
+    return true;
+  }
+  return entry.count < 10;
+}
+
+function recordFailedLoginAttempt(ipKey: string): void {
+  const now = Date.now();
+  const entry = adminLoginAttempts.get(ipKey);
+  if (!entry || entry.resetAt < now) {
+    adminLoginAttempts.set(ipKey, { count: 1, resetAt: now + 10 * 60 * 1000 });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginAttempts(ipKey: string): void {
+  adminLoginAttempts.delete(ipKey);
+}
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: "8mb" }));
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+  });
+  app.use(express.json({ limit: "6mb" }));
 
   // Serve MediaPipe WASM files locally from node_modules to avoid third-party CDN issues
   const wasmDir = path.resolve(__dirname, "node_modules/@mediapipe/tasks-vision/wasm");
@@ -101,12 +285,15 @@ async function startServer() {
     try {
       const { imageBase64, mimeType, metrics, stylePreference } = req.body ?? {};
 
-      if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > 7_500_000) {
+      if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > 5_500_000) {
         res.status(400).json({ error: "تصویر ارسال‌شده نامعتبر یا بیش از حد بزرگ است." });
         return;
       }
 
-      const safeMime = typeof mimeType === "string" && VALID_MIMES.has(mimeType) ? mimeType : "image/jpeg";
+      const safeMime =
+        typeof mimeType === "string" && VALID_MIMES.has(mimeType)
+          ? mimeType
+          : "image/jpeg";
       const safePref =
         typeof stylePreference === "string" && VALID_PREFS.has(stylePreference)
           ? stylePreference
@@ -118,72 +305,44 @@ async function startServer() {
         metrics && typeof metrics === "object"
           ? `
 اندازه‌گیری‌های هندسی سه‌بعدی (استخراج‌شده از ۴۷۸ نقطه لندمارک صورت):
-- نسبت طول صورت (برآورد خط رویش تا چانه) به عرض گونه: ${Number(metrics.lengthToWidthRatio ?? 0).toFixed(2)}
-- نسبت عرض پیشانی به عرض گونه: ${Number(metrics.foreheadToCheekRatio ?? 0).toFixed(2)}
-- نسبت عرض فک به عرض گونه: ${Number(metrics.jawToCheekRatio ?? 0).toFixed(2)}
-- نسبت عرض فک به عرض پیشانی: ${Number(metrics.jawToForeheadRatio ?? 0).toFixed(2)}
-- شاخص باریک‌شدن چانه (کمتر = چانه تیزتر): ${Number(metrics.chinTaperRatio ?? 0).toFixed(2)}
-- زاویه فک (Gonial Angle): ${Number(metrics.jawAngleDeg ?? 0).toFixed(1)} درجه
-- پروفایل نسبی عرض‌ها (۱۰۰ = عریض‌ترین بخش): پیشانی ${Math.round(metrics.widthProfile?.forehead ?? 0)}، گونه ${Math.round(metrics.widthProfile?.cheekbones ?? 0)}، فک ${Math.round(metrics.widthProfile?.jawline ?? 0)}، چانه ${Math.round(metrics.widthProfile?.chin ?? 0)}
-- زاویه سر هنگام ثبت: افقی ${Number(metrics.pose?.yawDeg ?? 0).toFixed(1)}°، کجی ${Number(metrics.pose?.rollDeg ?? 0).toFixed(1)}°
-`
+- نسبت طول صورت به عرض گونه: ${Number(metrics.lengthToWidthRatio ?? 0).toFixed(2)}
+- نسبت عرض پیشانی به گونه: ${Number(metrics.foreheadToCheekRatio ?? 0).toFixed(2)}
+- نسبت عرض فک به گونه: ${Number(metrics.jawToCheekRatio ?? 0).toFixed(2)}
+- نسبت فک به پیشانی: ${Number(metrics.jawToForeheadRatio ?? 0).toFixed(2)}
+- شاخص باریک‌شدن چانه: ${Number(metrics.chinTaperRatio ?? 0).toFixed(2)}
+- زاویه فک: ${Number(metrics.jawAngleDeg ?? 0).toFixed(1)}°
+- پروفایل عرض‌ها (پیشانی/گونه/فک/چانه): ${Math.round(metrics.widthProfile?.forehead ?? 0)} / ${Math.round(metrics.widthProfile?.cheekbones ?? 0)} / ${Math.round(metrics.widthProfile?.jawline ?? 0)} / ${Math.round(metrics.widthProfile?.chin ?? 0)}
+- زاویه سر: افقی ${Number(metrics.pose?.yawDeg ?? 0).toFixed(1)}°، کجی ${Number(metrics.pose?.rollDeg ?? 0).toFixed(1)}°`
           : "اندازه‌گیری‌های لندمارک در دسترس نیست؛ لطفاً تحلیل را کاملاً دقیق از روی تصویر چهره انجام دهید.";
 
       const prefLabel =
         safePref === "male"
-          ? "پیشنهادهای استایل مردانه (مدل موی مردانه، فرم ریش و سبیل، فریم عینک، یقه لباس)"
+          ? "پیشنهادهای استایل مردانه (مدل مو، فرم ریش و سبیل، عینک، یقه لباس)"
           : safePref === "female"
-          ? "پیشنهادهای استایل زنانه (مدل موی زنانه، کانتورینگ و ابرو و گوشواره، فریم عینک، یقه لباس)"
-          : "پیشنهادهای استایل عمومی و کاربردی (مدل مو، فریم عینک، ترفندهای تعادل‌بخشی بصری، یقه لباس)";
+          ? "پیشنهادهای استایل زنانه (مدل مو، کانتورینگ و ابرو و گوشواره، عینک، یقه لباس)"
+          : "پیشنهادهای استایل عمومی (مدل مو، عینک، تعادل‌بخشی بصری، یقه لباس)";
 
-const VALID_BEARD_KEYS = [
-  "heavy_stubble",
-  "short_boxed",
-  "corporate_full",
-  "ducktail",
-  "balbo",
-  "van_dyke",
-  "full_goatee",
-  "garibaldi",
-  "anchor",
-  "verdi",
-] as const;
+      const systemInstruction = `شما متخصص برجسته آنتروپومتری چهره، طراحی ریش و انتخاب فریم عینک هستید.
+وظیفه شما تشخیص دقیق فرم صورت کاربر از میان ۷ فرم استاندارد زیر و ارائه خروجی JSON کوتاه، دقیق و کاربردی به فارسی روان است:
+1. oval (بیضی): طول ~۱.۳۵ تا ۱.۵۵ برابر عرض، گونه کمی پهن‌تر از پیشانی و فک، فک نرم.
+2. round (گرد): نسبت طول به عرض ~۱.۰ تا ۱.۲۵، گونه پهن‌ترین، زوایای نرم و چانه گرد.
+3. square (مربعی): نسبت ~۱.۰۵ تا ۱.۳۰، پیشانی و گونه و فک هم‌عرض، زاویه فک تیز و مشخص.
+4. oblong (مستطیلی / کشیده): نسبت طول به عرض > ۱.۵۲، عرض‌های نزدیک و متوازی.
+5. heart (قلبی): پیشانی پهن‌تر، فک به‌تدریج باریک‌شونده تا چانه ظریف/نوک‌تیز.
+6. diamond (لوزی / الماسی): گونه‌ها به‌طور محسوس پهن‌ترین بخش، پیشانی و فک باریک‌تر.
+7. triangle (گلابی / مثلثی): فک پهن‌ترین بخش صورت و پیشانی باریک‌تر.
 
-const VALID_FRAME_KEYS = [
-  "rectangular",
-  "wayfarer",
-  "browline",
-  "aviator",
-  "round_classic",
-  "cat_eye",
-  "geometric_hex",
-  "oval_slim",
-  "oversized_square",
-  "rimless",
-] as const;
+قوانین دقت و ایجاز:
+- خط رویش واقعی مو، برجستگی استخوان گونه، بافت فک و زاویه سر را با اعداد لندمارک تلفیق کنید.
+- برای هر ۷ فرم امتیاز شباهت ۰ تا ۱۰۰ بدهید به‌طوری که primaryShape بالاترین امتیاز را داشته باشد.
+- متن‌ها را کوتاه، دقیق و علمی بنویسید (بدون انگلیسی به جز شناسه‌ها).
+- بخش styling مطابق ترجیح کاربر: ${prefLabel}.
+- بخش beardGuide: دقیقاً ۳ مدل ریش برتر با اندازه اصلاح میلی‌متری و خط گونه/گردن، ۲ مدل نامناسب، و یک جمله کوتاه برای آرایشگر.
+- بخش glassesGuide: دقیقاً ۳ فریم برتر (طبی/آفتابی) با دلیل و نکته سایز عدسی/پل بینی، ۲ فریم نامناسب، و یک جمله کوتاه برای عینک‌سازی.`;
 
-      const systemInstruction = `شما یک متخصص برجسته آنتروپومتری چهره (Facial Anthropometry)، طراحی ریش (Beard Architecture) و مشاور علمی انتخاب فریم عینک هستید.
-وظیفه شما تشخیص دقیق فرم صورت کاربر از میان ۷ فرم استاندارد جهانی و ارائه پیشنهادهای دقیق و کاربردی است:
-1. oval (بیضی): طول صورت حدود ۱.۳۵ تا ۱.۵۵ برابر عرض گونه، گونه کمی پهن‌تر از پیشانی و فک، خط فک نرم و منحنی بدون زوایای تیز.
-2. round (گرد): نسبت طول به عرض نزدیک به ۱.۰ تا ۱.۲۵، عرض گونه بیشترین مقدار، پیشانی و فک تقریباً هم‌عرض با لبه‌های بسیار نرم و چانه گرد.
-3. square (مربعی): نسبت طول به عرض حدود ۱.۰۵ تا ۱.۳۰، پیشانی، گونه و فک تقریباً هم‌عرض، زاویه فک مشخص و تیز، خط فک پهن و قوی.
-4. oblong (مستطیلی / کشیده): طول صورت به‌وضوح بیشتر از عرض (نسبت > ۱.۵۲)، عرض پیشانی، گونه و فک نزدیک به هم و متوازی.
-5. heart (قلبی): پیشانی پهن‌ترین بخش صورت (یا هم‌عرض با گونه‌های بالا)، خط فک به‌تدریج باریک می‌شود و به چانه ظریف یا نوک‌تیز می‌رسد (گاهی با خط رویش V شکل).
-6. diamond (لوزی / الماسی): گونه‌ها به‌طور محسوس پهن‌ترین بخش صورت هستند، هم پیشانی و هم خط فک به‌وضوح باریک‌تر از گونه‌ها هستند و چانه نسبتاً زاویه‌دار یا باریک است.
-7. triangle (گلابی / مثلثی): خط فک پهن‌ترین بخش صورت است و عرض صورت از فک به سمت پیشانی باریک‌تر می‌شود.
-
-دستورالعمل‌های دقت علمی:
-- تصویر چهره را بادقت بررسی کنید: خط رویش واقعی مو (که سنسور لندمارک ممکن است دقیق نبیند)، برجستگی واقعی استخوان گونه، بافت نرم فک، زاویه استخوان فک، فرم ابرو و پل بینی را با اعداد لندمارک تلفیق کنید.
-- اگر مو روی پیشانی ریخته یا سر کمی کج است، در photoQualityNote به‌صورت مؤدبانه و کوتاه یادآوری کنید و در تحلیل اصلی جبران کنید.
-- مجموع امتیازها لازم نیست ۱۰۰ باشد؛ برای هر ۷ فرم یک درصد شباهت واقعی (۰ تا ۱۰۰) بدهید به‌طوری که فرم اصلی بالاترین امتیاز را داشته باشد و اگر صورت حالت ترکیبی دارد، فرم دوم را در secondaryShape ذکر کنید.
-- تمامی متن‌های خروجی باید به فارسی روان، علمی، دقیق و حرفه‌ای باشند. هیچ متن انگلیسی جز شناسه‌های فرم صورت، styleKey و frameKey نیاورید.
-- برای بخش styling دقیقاً مطابق این ترجیح عمل کنید: ${prefLabel}.
-- برای بخش beardGuide: ۴ مدل ریش دقیق و متناسب با زاویه فک، طول صورت و فرم چانه همین فرد پیشنهاد دهید (با ذکر دقیق طول میلی‌متری گونه‌ها و چانه، نحوه زدن خط گونه و خط گردن و دلیل تعادل‌بخشی هندسی)، ۲ مدل ریش نامناسب را با دلیل بیان کنید، و یک دستورالعمل کوتاه و کاربردی برای گفتن به آرایشگر (barberSummary) بنویسید.
-- برای بخش glassesGuide: ۴ مدل فریم عینک (طبی و آفتابی) دقیق و متناسب با عرض گونه‌ها، فرم ابروها، زاویه فک و تناسبات این چهره پیشنهاد دهید (با ذکر دلیل تعادل‌بخشی هندسی و نکته سایز عدسی و پل بینی)، ۲ مدل فریم نامناسب را با دلیل بیان کنید، و یک راهنمای کوتاه برای خرید در عینک‌سازی (opticianSummary) بنویسید.`;
-
-      const response = await callWithRetry(() =>
+      const response = await callWithFallback((model, abortSignal) =>
         ai.models.generateContent({
-          model: MODEL_NAME,
+          model,
           contents: {
             parts: [
               {
@@ -193,59 +352,38 @@ const VALID_FRAME_KEYS = [
                 },
               },
               {
-                text: `لطفاً فرم صورت فرد در این تصویر را با حداکثر دقت تشخیص دهید و پیشنهادهای دقیق مدل ریش و استایل را در ساختار JSON خواسته‌شده برگردانید.\n${metricsContext}`,
+                text: `فرم صورت این تصویر را تحلیل کنید و خروجی JSON را برگردانید.\n${metricsContext}`,
               },
             ],
           },
           config: {
+            abortSignal,
             systemInstruction,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            thinkingConfig: {
+              thinkingLevel: model === SECONDARY_MODEL ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+            },
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
               properties: {
-                primaryShape: {
-                  type: Type.STRING,
-                  enum: [...VALID_SHAPES],
-                  description: "شناسه فرم اصلی صورت",
-                },
-                secondaryShape: {
-                  type: Type.STRING,
-                  enum: [...VALID_SHAPES, "none"],
-                  description: "فرم ثانویه در صورت ترکیبی بودن صورت، در غیر این صورت none",
-                },
-                confidence: {
-                  type: Type.INTEGER,
-                  description: "درصد اطمینان تشخیص بین ۵۰ تا ۹۹",
-                },
+                primaryShape: { type: Type.STRING, enum: [...VALID_SHAPES] },
+                secondaryShape: { type: Type.STRING, enum: [...VALID_SHAPES, "none"] },
+                confidence: { type: Type.INTEGER },
                 shapeScores: {
                   type: Type.ARRAY,
-                  description: "امتیاز شباهت ۰ تا ۱۰۰ برای هر ۷ فرم صورت",
                   items: {
                     type: Type.OBJECT,
                     properties: {
-                      shape: {
-                        type: Type.STRING,
-                        enum: [...VALID_SHAPES],
-                      },
-                      score: {
-                        type: Type.INTEGER,
-                      },
+                      shape: { type: Type.STRING, enum: [...VALID_SHAPES] },
+                      score: { type: Type.INTEGER },
                     },
                     required: ["shape", "score"],
                   },
                 },
-                hairlineObserved: {
-                  type: Type.STRING,
-                  description: "توصیف کوتاه خط رویش مو و ارتفاع پیشانی در تصویر",
-                },
-                summary: {
-                  type: Type.STRING,
-                  description: "خلاصه تشخیص علمی و دقیق در ۲ تا ۳ جمله به فارسی روان",
-                },
+                hairlineObserved: { type: Type.STRING },
+                summary: { type: Type.STRING },
                 keyTraits: {
                   type: Type.ARRAY,
-                  description: "۴ ویژگی کلیدی مشاهده‌شده برای پیشانی، گونه‌ها، خط فک و چانه",
                   items: {
                     type: Type.OBJECT,
                     properties: {
@@ -258,31 +396,11 @@ const VALID_FRAME_KEYS = [
                 styling: {
                   type: Type.OBJECT,
                   properties: {
-                    hairstylesGood: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                      description: "۳ مدل موی بسیار مناسب",
-                    },
-                    hairstylesAvoid: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                      description: "۲ مدل موی کمتر مناسب",
-                    },
-                    glasses: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                      description: "۳ مدل فریم عینک مناسب",
-                    },
-                    groomingOrMakeup: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                      description: "۳ پیشنهاد دقیق برای ریش/سبیل یا کانتورینگ/ابرو و اکسسوری",
-                    },
-                    necklines: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                      description: "۲ مدل یقه لباس متناسب",
-                    },
+                    hairstylesGood: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    hairstylesAvoid: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    glasses: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    groomingOrMakeup: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    necklines: { type: Type.ARRAY, items: { type: Type.STRING } },
                   },
                   required: [
                     "hairstylesGood",
@@ -294,36 +412,18 @@ const VALID_FRAME_KEYS = [
                 },
                 beardGuide: {
                   type: Type.OBJECT,
-                  description: "راهنمای تخصصی و کامل پیشنهاد مدل ریش بر اساس هندسه فک و چانه فرد",
                   properties: {
                     recommendedBeards: {
                       type: Type.ARRAY,
-                      description: "۴ مدل ریش پیشنهادی از بیشترین به کمترین تناسب",
                       items: {
                         type: Type.OBJECT,
                         properties: {
-                          name: { type: Type.STRING, description: "نام فارسی مدل ریش" },
-                          styleKey: {
-                            type: Type.STRING,
-                            enum: [...VALID_BEARD_KEYS],
-                            description: "نزدیک‌ترین کلید بصری مدل ریش",
-                          },
-                          matchPercent: {
-                            type: Type.INTEGER,
-                            description: "درصد تناسب بین ۸۰ تا ۹۹",
-                          },
-                          whyItWorks: {
-                            type: Type.STRING,
-                            description: "توضیح کوتاه و دقیق علت تناسب این مدل با فک و چانه فرد",
-                          },
-                          trimSpec: {
-                            type: Type.STRING,
-                            description: "اندازه دقیق اصلاح به میلی‌متر برای گونه و چانه",
-                          },
-                          cheekAndNeckLine: {
-                            type: Type.STRING,
-                            description: "دستورالعمل دقیق خط گونه و خط گردن",
-                          },
+                          name: { type: Type.STRING },
+                          styleKey: { type: Type.STRING, enum: [...VALID_BEARD_KEYS] },
+                          matchPercent: { type: Type.INTEGER },
+                          whyItWorks: { type: Type.STRING },
+                          trimSpec: { type: Type.STRING },
+                          cheekAndNeckLine: { type: Type.STRING },
                         },
                         required: [
                           "name",
@@ -337,7 +437,6 @@ const VALID_FRAME_KEYS = [
                     },
                     avoidBeards: {
                       type: Type.ARRAY,
-                      description: "۲ مدل ریش که بهتر است اجتناب شود",
                       items: {
                         type: Type.OBJECT,
                         properties: {
@@ -347,45 +446,24 @@ const VALID_FRAME_KEYS = [
                         required: ["name", "reason"],
                       },
                     },
-                    barberSummary: {
-                      type: Type.STRING,
-                      description: "یک دستورالعمل کوتاه ۱ تا ۲ جمله‌ای آماده برای گفتن به آرایشگر",
-                    },
+                    barberSummary: { type: Type.STRING },
                   },
                   required: ["recommendedBeards", "avoidBeards", "barberSummary"],
                 },
                 glassesGuide: {
                   type: Type.OBJECT,
-                  description: "راهنمای تخصصی انتخاب فریم عینک طبی و آفتابی متناسب با هندسه چهره فرد",
                   properties: {
                     recommendedFrames: {
                       type: Type.ARRAY,
-                      description: "۴ مدل فریم عینک پیشنهادی از بیشترین به کمترین تناسب",
                       items: {
                         type: Type.OBJECT,
                         properties: {
-                          name: { type: Type.STRING, description: "نام فارسی مدل فریم عینک" },
-                          frameKey: {
-                            type: Type.STRING,
-                            enum: [...VALID_FRAME_KEYS],
-                            description: "نزدیک‌ترین کلید بصری فریم عینک",
-                          },
-                          matchPercent: {
-                            type: Type.INTEGER,
-                            description: "درصد تناسب بین ۸۰ تا ۹۹",
-                          },
-                          usageType: {
-                            type: Type.STRING,
-                            enum: ["طبی", "آفتابی", "طبی و آفتابی"],
-                          },
-                          whyItWorks: {
-                            type: Type.STRING,
-                            description: "توضیح کوتاه و دقیق علت تناسب این فریم با فرم صورت فرد",
-                          },
-                          sizeAndBridgeTip: {
-                            type: Type.STRING,
-                            description: "نکته کاربردی درباره عرض عدسی، پل بینی یا جنس و ضخامت فریم",
-                          },
+                          name: { type: Type.STRING },
+                          frameKey: { type: Type.STRING, enum: [...VALID_FRAME_KEYS] },
+                          matchPercent: { type: Type.INTEGER },
+                          usageType: { type: Type.STRING, enum: ["طبی", "آفتابی", "طبی و آفتابی"] },
+                          whyItWorks: { type: Type.STRING },
+                          sizeAndBridgeTip: { type: Type.STRING },
                         },
                         required: [
                           "name",
@@ -399,7 +477,6 @@ const VALID_FRAME_KEYS = [
                     },
                     avoidFrames: {
                       type: Type.ARRAY,
-                      description: "۲ مدل فریم عینک که بهتر است اجتناب شود",
                       items: {
                         type: Type.OBJECT,
                         properties: {
@@ -409,17 +486,11 @@ const VALID_FRAME_KEYS = [
                         required: ["name", "reason"],
                       },
                     },
-                    opticianSummary: {
-                      type: Type.STRING,
-                      description: "خلاصه ۱ تا ۲ جمله‌ای کاربردی برای انتخاب عینک در فروشگاه یا عینک‌سازی",
-                    },
+                    opticianSummary: { type: Type.STRING },
                   },
                   required: ["recommendedFrames", "avoidFrames", "opticianSummary"],
                 },
-                photoQualityNote: {
-                  type: Type.STRING,
-                  description: "نکته کوتاه در مورد کیفیت نور/زاویه/پوشیدگی پیشانی یا رشته خالی اگر تصویر ایده‌آل است",
-                },
+                photoQualityNote: { type: Type.STRING },
               },
               required: [
                 "primaryShape",
@@ -463,10 +534,183 @@ const VALID_FRAME_KEYS = [
         });
         return;
       }
+      if (message.includes("UNAVAILABLE") || message.includes("503") || message.includes("high demand")) {
+        res.status(503).json({
+          error: "سرور هوش مصنوعی موقتاً شلوغ است. لطفاً چند ثانیه بعد دوباره دکمه تلاش مجدد را بزنید.",
+        });
+        return;
+      }
       res.status(500).json({
         error: "در تحلیل هوشمند تصویر خطایی رخ داد. لطفاً دوباره امتحان کنید.",
       });
     }
+  });
+
+  // Public ingestion endpoint for client user-behavior telemetry (write-only; reading is strictly admin-only)
+  app.post("/api/behavior-logs", (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== "object") {
+      res.status(400).json({ error: "داده نامعتبر است." });
+      return;
+    }
+    const category = String(body.category ?? "");
+    if (!VALID_LOG_CATEGORIES.has(category)) {
+      res.status(400).json({ error: "دسته‌بندی نامعتبر است." });
+      return;
+    }
+
+    const cleanStr = (val: unknown, maxLen: number) =>
+      typeof val === "string" ? val.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, maxLen) : "";
+
+    const section = cleanStr(body.section, 48);
+    if (!VALID_LOG_SECTIONS.has(section)) {
+      res.status(400).json({ error: "بخش نامعتبر است." });
+      return;
+    }
+
+    const clientSessionId = cleanStr(body.clientSessionId, 48);
+    if (!/^usr_[a-z0-9]{4,24}$/i.test(clientSessionId)) {
+      res.status(400).json({ error: "شناسه نشست نامعتبر است." });
+      return;
+    }
+
+    const action = cleanStr(body.action, 120);
+    if (!action) {
+      res.status(400).json({ error: "عنوان رویداد الزامی است." });
+      return;
+    }
+
+    let installDeviceId: string | undefined;
+    if (category === "pwa") {
+      installDeviceId = cleanStr(body.installDeviceId, 48);
+      if (!/^pwa_[a-z0-9]{4,32}$/i.test(installDeviceId)) {
+        res.status(400).json({ error: "شناسه نصب دستگاه نامعتبر است." });
+        return;
+      }
+      if (installedPwaDevices.has(installDeviceId)) {
+        res.status(204).end();
+        return;
+      }
+      installedPwaDevices.add(installDeviceId);
+    }
+
+    const entry: ServerBehaviorLog = {
+      id: cleanStr(body.id, 64) || `srv_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+      clientSessionId,
+      ...(installDeviceId ? { installDeviceId } : {}),
+      timestamp: cleanStr(body.timestamp, 40) || new Date().toISOString(),
+      timeFormatted: cleanStr(body.timeFormatted, 20) || new Date().toISOString().slice(11, 23),
+      category: category as ServerBehaviorLog["category"],
+      section,
+      action,
+      details: cleanStr(body.details, 220),
+      scrollY: Math.max(0, Math.min(100_000, Number(body.scrollY) || 0)),
+      scrollPercent: Math.max(0, Math.min(100, Number(body.scrollPercent) || 0)),
+      viewport: cleanStr(body.viewport, 24) || "—",
+    };
+
+    serverBehaviorLogs.unshift(entry);
+    if (serverBehaviorLogs.length > MAX_SERVER_LOGS) {
+      serverBehaviorLogs.length = MAX_SERVER_LOGS;
+    }
+    res.status(204).end();
+  });
+
+  // Admin auth status check
+  app.get("/api/admin/status", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    res.json({
+      configured: isAdminConfigured(),
+      envManaged: isEnvPasscodeConfigured(),
+      authenticated: auth.valid,
+    });
+  });
+
+  // One-time atomic first-run admin passcode setup (locks once claimed or when ADMIN_PASSCODE env is set)
+  app.post("/api/admin/setup", (req, res) => {
+    if (isAdminConfigured()) {
+      res.status(409).json({
+        error: "رمز ادمین قبلاً تنظیم شده است. لطفاً با رمز ادمین وارد شوید.",
+      });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === "string" ? req.body.passcode.trim() : "";
+    if (passcode.length < 6 || passcode.length > 128) {
+      res.status(400).json({
+        error: "رمز عبور ادمین باید حداقل ۶ کاراکتر باشد.",
+      });
+      return;
+    }
+    const salt = crypto.randomBytes(16).toString("hex");
+    const hash = hashPasscodeScrypt(passcode, salt).toString("hex");
+    claimedAdminCredential = { salt, hash };
+
+    const token = createAdminBearerToken();
+    res.json({ token });
+  });
+
+  // Admin sign-in endpoint with constant-time verification & brute-force rate limit
+  app.post("/api/admin/login", (req, res) => {
+    const ipKey = getClientIpKey(req);
+    if (!checkLoginRateLimit(ipKey)) {
+      res.status(429).json({
+        error: "تعداد تلاش‌های ناموفق بیش از حد مجاز بوده است. لطفاً چند دقیقه بعد دوباره تلاش کنید.",
+      });
+      return;
+    }
+
+    if (!isAdminConfigured()) {
+      res.status(409).json({
+        error: "ابتدا باید رمز عبور اولیه ادمین تنظیم شود.",
+      });
+      return;
+    }
+
+    const passcode = typeof req.body?.passcode === "string" ? req.body.passcode.trim() : "";
+    if (!passcode || !verifyAdminPasscode(passcode)) {
+      recordFailedLoginAttempt(ipKey);
+      res.status(401).json({ error: "رمز عبور ادمین نادرست است." });
+      return;
+    }
+
+    clearLoginAttempts(ipKey);
+    const token = createAdminBearerToken();
+    res.json({ token });
+  });
+
+  // Admin sign-out & token revocation
+  app.post("/api/admin/logout", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (auth.valid && auth.jti) {
+      revokedAdminTokens.add(auth.jti);
+    }
+    res.status(204).end();
+  });
+
+  // Strictly admin-protected behavior logs endpoint
+  app.get("/api/admin/logs", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز؛ فقط ادمین مجاز به مشاهده لاگ‌ها است." });
+      return;
+    }
+    res.json({
+      logs: serverBehaviorLogs,
+      total: serverBehaviorLogs.length,
+      mobileInstallCount: installedPwaDevices.size,
+    });
+  });
+
+  // Strictly admin-protected log purge endpoint
+  app.delete("/api/admin/logs", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز؛ فقط ادمین مجاز به پاک‌سازی لاگ‌ها است." });
+      return;
+    }
+    serverBehaviorLogs.length = 0;
+    installedPwaDevices.clear();
+    res.json({ cleared: true });
   });
 
   if (process.env.NODE_ENV !== "production") {

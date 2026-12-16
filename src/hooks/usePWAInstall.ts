@@ -5,7 +5,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-export function usePWAInstall() {
+export function usePWAInstall(options?: {
+  onInstallConfirmed?: (method: "prompt" | "appinstalled" | "standalone") => void;
+}) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
@@ -15,6 +17,10 @@ export function usePWAInstall() {
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
+
+    if (isStandalone) {
+      options?.onInstallConfirmed?.("standalone");
+    }
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
@@ -27,6 +33,7 @@ export function usePWAInstall() {
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      options?.onInstallConfirmed?.("appinstalled");
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -45,6 +52,7 @@ export function usePWAInstall() {
     if (outcome === "accepted") {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      options?.onInstallConfirmed?.("prompt");
       return true;
     }
     return false;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Camera,
@@ -6,6 +6,7 @@ import {
   FileBarChart2,
   Glasses,
   Scissors,
+  Terminal,
 } from "lucide-react";
 import {
   AiFaceAnalysis,
@@ -19,6 +20,8 @@ import { BeardAdvisor } from "./components/BeardAdvisor";
 import { GlassesAdvisor } from "./components/GlassesAdvisor";
 import { ShapeAtlas } from "./components/ShapeAtlas";
 import { ScanHistory } from "./components/ScanHistory";
+import { BehaviorConsole } from "./components/BehaviorConsole";
+import { AdminAuthModal } from "./components/AdminAuthModal";
 import { MobileInstallSheet, OfflineIndicator } from "./components/MobileInstallModal";
 import { usePWAInstall } from "./hooks/usePWAInstall";
 import {
@@ -27,9 +30,32 @@ import {
   loadScanHistory,
   saveScanRecord,
 } from "./lib/storage";
+import {
+  getScrollMetrics,
+  getViewportInfo,
+  logBehavior,
+  reportPwaInstallOnce,
+} from "./lib/behaviorLogger";
+import { FACE_SHAPES, formatFaNumber } from "./data/faceShapes";
 
-type ActiveTab = "scan" | "report" | "glasses" | "beards" | "library";
+type VisitorTab = "scan" | "report" | "glasses" | "beards" | "library";
+type ActiveTab = VisitorTab | "console";
 type LibrarySubTab = "atlas" | "history";
+
+const VISITOR_SECTION_LABELS: Record<VisitorTab, string> = {
+  scan: "اسکن دوربین",
+  report: "نتیجه تحلیل",
+  glasses: "راهنمای عینک",
+  beards: "مدل‌های ریش",
+  library: "اطلس و تاریخچه",
+};
+
+const ALL_SECTION_LABELS: Record<ActiveTab, string> = {
+  ...VISITOR_SECTION_LABELS,
+  console: "کنسول ادمین",
+};
+
+const KNOWN_VISITOR_SECTIONS = Object.values(VISITOR_SECTION_LABELS);
 
 interface ActiveSession {
   id: string;
@@ -51,25 +77,283 @@ export default function App() {
   const [history, setHistory] = useState<SavedScanRecord[]>([]);
   const [installSheetOpen, setInstallSheetOpen] = useState(false);
 
-  const { isInstalled } = usePWAInstall();
+  // Admin auth token stored strictly in React memory (never persisted to localStorage/sessionStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+
+  const activeSectionRef = useRef<string>(ALL_SECTION_LABELS.scan);
+  const prevTabRef = useRef<ActiveTab | null>(null);
+  const ignoreNextScrollResetRef = useRef<boolean>(false);
+  const lastScrollYRef = useRef<number>(0);
+  const scrollMilestonesRef = useRef<Set<number>>(new Set());
+  const brandTapTimestampsRef = useRef<number[]>([]);
+
+  const isAdminSessionRef = useRef<boolean>(false);
+
+  const { isInstalled } = usePWAInstall({
+    onInstallConfirmed: (method) => {
+      if (isAdminSessionRef.current) return;
+      const section =
+        activeSectionRef.current === ALL_SECTION_LABELS.console
+          ? ALL_SECTION_LABELS.scan
+          : activeSectionRef.current;
+      reportPwaInstallOnce({ section, method });
+    },
+  });
+
+  useEffect(() => {
+    isAdminSessionRef.current = Boolean(adminToken);
+  }, [adminToken]);
 
   useEffect(() => {
     setHistory(loadScanHistory());
+
+    // Support direct admin entry via /admin, /#/admin, or ?admin=1 without showing admin UI to normal visitors
+    const params = new URLSearchParams(window.location.search);
+    const wantsAdmin =
+      params.get("admin") === "1" ||
+      window.location.pathname === "/admin" ||
+      window.location.hash === "#/admin";
+    if (wantsAdmin) {
+      setAdminModalOpen(true);
+      window.history.replaceState({}, "", "/");
+      return;
+    }
+
+    logBehavior({
+      category: "navigation",
+      section: ALL_SECTION_LABELS.scan,
+      action: "ورود اولیه به برنامه",
+      details: `ابعاد صفحه: ${getViewportInfo()}`,
+    });
   }, []);
 
+  // Keyboard shortcut (Ctrl+Shift+A / Alt+Shift+A) for Admin console access
   useEffect(() => {
+    const handleShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey || e.altKey) && e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        if (adminToken) {
+          setActiveTab("console");
+        } else {
+          setAdminModalOpen(true);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [adminToken]);
+
+  // Guard console tab: never render console without valid in-memory adminToken
+  useEffect(() => {
+    if (activeTab === "console" && !adminToken) {
+      setActiveTab("scan");
+      setAdminModalOpen(true);
+    }
+  }, [activeTab, adminToken]);
+
+  // Track section visits & scroll resets on tab navigation (skip logging admin-only console browsing)
+  useEffect(() => {
+    const nextSection = ALL_SECTION_LABELS[activeTab];
+    activeSectionRef.current = nextSection;
+    scrollMilestonesRef.current = new Set();
+
+    ignoreNextScrollResetRef.current = true;
     window.scrollTo({ top: 0 });
+    lastScrollYRef.current = 0;
+
+    const resetTimer = window.setTimeout(() => {
+      ignoreNextScrollResetRef.current = false;
+    }, 150);
+
+    if (
+      !isAdminSessionRef.current &&
+      prevTabRef.current !== null &&
+      prevTabRef.current !== activeTab &&
+      activeTab !== "console" &&
+      prevTabRef.current !== "console"
+    ) {
+      logBehavior({
+        category: "navigation",
+        section: nextSection,
+        action: `بازدید بخش ${nextSection}`,
+        details: `انتقال از بخش «${ALL_SECTION_LABELS[prevTabRef.current]}»`,
+      });
+    }
+    prevTabRef.current = activeTab;
+
+    return () => window.clearTimeout(resetTimer);
   }, [activeTab]);
+
+  // Global scroll tracking across visitor sections
+  useEffect(() => {
+    let debounceTimer: number | null = null;
+    let gestureStartY = window.scrollY || 0;
+    let gestureActive = false;
+
+    const handleScroll = () => {
+      if (ignoreNextScrollResetRef.current) return;
+      if (isAdminSessionRef.current || activeSectionRef.current === ALL_SECTION_LABELS.console) return;
+
+      const { scrollY, scrollPercent } = getScrollMetrics();
+      if (!gestureActive) {
+        gestureStartY = lastScrollYRef.current;
+        gestureActive = true;
+      }
+
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+
+      debounceTimer = window.setTimeout(() => {
+        const deltaY = scrollY - gestureStartY;
+        gestureActive = false;
+
+        if (Math.abs(deltaY) < 20) return;
+
+        const direction = deltaY > 0 ? "اسکرول به پایین" : "اسکرول به بالا";
+        const milestones = [25, 50, 75, 100];
+        let hitMilestone: number | null = null;
+        for (const m of milestones) {
+          if (scrollPercent >= m && !scrollMilestonesRef.current.has(m)) {
+            scrollMilestonesRef.current.add(m);
+            hitMilestone = m;
+          }
+        }
+
+        const milestoneText = hitMilestone
+          ? ` · عبور از ${formatFaNumber(hitMilestone)}٪ صفحه`
+          : "";
+
+        logBehavior({
+          category: "scroll",
+          section: activeSectionRef.current,
+          action: direction,
+          details: `جابجایی ${formatFaNumber(Math.abs(deltaY))}px تا عمق ${formatFaNumber(scrollPercent)}٪${milestoneText}`,
+          scrollY,
+          scrollPercent,
+        });
+
+        lastScrollYRef.current = scrollY;
+      }, 280);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+    };
+  }, []);
+
+  // Global delegated interaction listener capturing every button, tab, radio, and control click
+  useEffect(() => {
+    const handleGlobalClick = (event: MouseEvent) => {
+      if (isAdminSessionRef.current || activeSectionRef.current === ALL_SECTION_LABELS.console) return;
+
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+
+      const interactive = target.closest(
+        "button, a, [role='tab'], [role='radio'], select, input[type='checkbox']"
+      ) as HTMLElement | null;
+      if (!interactive) return;
+      if (
+        interactive.closest("[data-log-ignore='true']") ||
+        interactive.hasAttribute("data-log-ignore")
+      ) {
+        return;
+      }
+
+      const explicitLabel = interactive.getAttribute("data-log-label");
+      const ariaLabel = interactive.getAttribute("aria-label");
+      const textLabel = interactive.innerText?.replace(/\s+/g, " ").trim() ?? "";
+      const label = (explicitLabel || ariaLabel || textLabel || "المان تعاملی").slice(0, 64);
+
+      const role = interactive.getAttribute("role") || interactive.tagName.toLowerCase();
+
+      logBehavior({
+        category: "interaction",
+        section: activeSectionRef.current,
+        action: `کلیک روی «${label}»`,
+        details: `نوع کنترل: ${role}`,
+      });
+    };
+
+    const handleVisibilityChange = () => {
+      if (isAdminSessionRef.current || activeSectionRef.current === ALL_SECTION_LABELS.console) return;
+      logBehavior({
+        category: "navigation",
+        section: activeSectionRef.current,
+        action: document.hidden ? "خروج موقت از تب مرورگر" : "بازگشت به تب برنامه",
+        details: document.hidden ? "صفحه به پس‌زمینه رفت" : "کاربر به صفحه بازگشت",
+      });
+    };
+
+    document.addEventListener("click", handleGlobalClick, true);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("click", handleGlobalClick, true);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  const handleBrandTap = () => {
+    const now = Date.now();
+    const recent = brandTapTimestampsRef.current.filter((ts) => now - ts < 2200);
+    recent.push(now);
+    brandTapTimestampsRef.current = recent;
+
+    if (recent.length >= 5) {
+      brandTapTimestampsRef.current = [];
+      if (adminToken) {
+        setActiveTab("console");
+      } else {
+        setAdminModalOpen(true);
+      }
+      return;
+    }
+    setActiveTab("scan");
+  };
+
+  const handleAdminAuthenticated = (token: string) => {
+    setAdminToken(token);
+    setAdminModalOpen(false);
+    setActiveTab("console");
+  };
+
+  const handleAdminLogout = async () => {
+    const tokenToRevoke = adminToken;
+    setAdminToken(null);
+    setActiveTab("scan");
+    if (tokenToRevoke) {
+      fetch("/api/admin/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tokenToRevoke}` },
+      }).catch(() => {});
+    }
+  };
+
+  const handleAdminSessionExpired = useCallback(() => {
+    setAdminToken(null);
+    setActiveTab("scan");
+    setAdminModalOpen(true);
+  }, []);
 
   const runServerAiAnalysis = useCallback(
     async (targetSession: ActiveSession, pref: StylePreference) => {
       setIsAnalyzingAi(true);
       setAiError(null);
 
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 55_000);
+
       try {
         const response = await fetch("/api/analyze-face", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             imageBase64: targetSession.imageBase64,
             mimeType: targetSession.mimeType,
@@ -80,10 +364,14 @@ export default function App() {
 
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
+          const fallbackByStatus =
+            response.status === 413
+              ? "حجم تصویر بسیار زیاد است. لطفاً تصویر دیگری انتخاب کنید."
+              : response.status === 502 || response.status === 504
+                ? "پاسخ سرور تحلیل طولانی شد. لطفاً دکمه تلاش مجدد را بزنید."
+                : `خطا در برقراری ارتباط با سرویس تحلیل هوشمند (کد ${response.status}).`;
           throw new Error(
-            typeof data?.error === "string"
-              ? data.error
-              : "خطا در برقراری ارتباط با سرویس تحلیل هوشمند."
+            typeof data?.error === "string" ? data.error : fallbackByStatus
           );
         }
 
@@ -93,6 +381,13 @@ export default function App() {
             ? { ...prev, aiAnalysis: analysis }
             : prev
         );
+
+        logBehavior({
+          category: "camera",
+          section: activeSectionRef.current,
+          action: `تکمیل تحلیل هوشمند: فرم ${FACE_SHAPES[analysis.primaryShape]?.nameFa ?? analysis.primaryShape}`,
+          details: `اطمینان ${formatFaNumber(analysis.confidence)}٪ · سبک ${pref}`,
+        });
 
         const record: SavedScanRecord = {
           id: targetSession.id,
@@ -106,11 +401,20 @@ export default function App() {
         };
         setHistory(saveScanRecord(record));
       } catch (err: unknown) {
-        const msg =
-          err instanceof Error
+        const isTimeout = err instanceof DOMException && err.name === "AbortError";
+        const msg = isTimeout
+          ? "زمان پاسخ‌گویی سرویس تحلیل به پایان رسید. لطفاً دکمه تلاش مجدد را بزنید."
+          : err instanceof Error
             ? err.message
             : "خطا در تحلیل هوشمند چهره. لطفاً مجدداً تلاش کنید.";
         setAiError(msg);
+
+        logBehavior({
+          category: "camera",
+          section: activeSectionRef.current,
+          action: "خطا در تحلیل هوشمند تصویر",
+          details: msg,
+        });
 
         if (targetSession.geometric) {
           const fallbackRecord: SavedScanRecord = {
@@ -126,6 +430,7 @@ export default function App() {
           setHistory(saveScanRecord(fallbackRecord));
         }
       } finally {
+        window.clearTimeout(timeoutId);
         setIsAnalyzingAi(false);
       }
     },
@@ -143,6 +448,14 @@ export default function App() {
         geometric: payload.geometric,
         aiAnalysis: null,
       };
+      logBehavior({
+        category: "camera",
+        section: ALL_SECTION_LABELS.scan,
+        action: "آماده‌سازی تصویر و ارسال به تحلیل هوشمند",
+        details: payload.geometric
+          ? `تشخیص هندسی اولیه: ${FACE_SHAPES[payload.geometric.primaryShape].nameFa} (${formatFaNumber(payload.geometric.confidence)}٪)`
+          : "بدون داده لندمارک هندسی",
+      });
       setSession(nextSession);
       setActiveTab("report");
       runServerAiAnalysis(nextSession, stylePreference);
@@ -152,6 +465,11 @@ export default function App() {
 
   const handleChangeStyleAndReanalyze = (pref: StylePreference) => {
     setStylePreference(pref);
+    logBehavior({
+      category: "interaction",
+      section: activeSectionRef.current,
+      action: `تغییر سبک تحلیل به «${pref === "male" ? "مردانه" : pref === "female" ? "زنانه" : "عمومی"}»`,
+    });
     if (session && session.imageBase64) {
       runServerAiAnalysis(session, pref);
     }
@@ -167,6 +485,12 @@ export default function App() {
     const base64 = record.thumbnailDataUrl.includes(",")
       ? record.thumbnailDataUrl.split(",")[1]
       : "";
+    logBehavior({
+      category: "history",
+      section: ALL_SECTION_LABELS.library,
+      action: `مشاهده اسکن ذخیره‌شده (${FACE_SHAPES[record.finalShape].nameFa})`,
+      details: `تاریخ ثبت: ${record.createdAt}`,
+    });
     setStylePreference(record.stylePreference);
     setSession({
       id: record.id,
@@ -182,10 +506,22 @@ export default function App() {
   };
 
   const handleDeleteHistory = (id: string) => {
+    logBehavior({
+      category: "history",
+      section: ALL_SECTION_LABELS.library,
+      action: "حذف یک رکورد از تاریخچه اسکن",
+      details: id,
+    });
     setHistory(deleteScanRecord(id));
   };
 
   const handleClearHistory = () => {
+    logBehavior({
+      category: "history",
+      section: ALL_SECTION_LABELS.library,
+      action: "پاک‌سازی کامل تاریخچه اسکن‌ها",
+      details: `${formatFaNumber(history.length)} رکورد حذف شد`,
+    });
     clearScanHistory();
     setHistory([]);
   };
@@ -205,7 +541,7 @@ export default function App() {
   const latestAiGlassesGuide =
     session?.aiAnalysis?.glassesGuide ?? history[0]?.aiAnalysis?.glassesGuide ?? null;
 
-  const navItems: { id: ActiveTab; label: string; mobileLabel: string; icon: typeof Camera }[] = [
+  const baseNavItems: { id: ActiveTab; label: string; mobileLabel: string; icon: typeof Camera }[] = [
     { id: "scan", label: "اسکن دوربین", mobileLabel: "دوربین", icon: Camera },
     { id: "report", label: "نتیجه تحلیل", mobileLabel: "نتیجه", icon: FileBarChart2 },
     { id: "glasses", label: "راهنمای عینک", mobileLabel: "عینک", icon: Glasses },
@@ -213,21 +549,30 @@ export default function App() {
     { id: "library", label: "اطلس و تاریخچه", mobileLabel: "اطلس", icon: BookOpen },
   ];
 
+  // Admin Console tab ONLY appears after verified admin login
+  const navItems = adminToken
+    ? [
+        ...baseNavItems,
+        { id: "console" as const, label: "کنسول ادمین", mobileLabel: "ادمین", icon: Terminal },
+      ]
+    : baseNavItems;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F7F5] text-[#141513]">
       {/* Desktop Top Bar (Strict 3-zone contract) & Compact Mobile Top Bar */}
       <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-[#E5E5E0]">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand wordmark (single text element) */}
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
+          {/* Zone 1: Brand wordmark (5 rapid taps opens admin access cleanly without cluttering UI) */}
           <button
             type="button"
-            onClick={() => setActiveTab("scan")}
+            data-log-ignore="true"
+            onClick={handleBrandTap}
             className="text-lg md:text-xl font-extrabold tracking-tight text-[#141513] whitespace-nowrap shrink-0 cursor-pointer"
           >
             رخ‌سنج
           </button>
 
-          {/* Zone 2: 5 clean single-line text nav links (Desktop) */}
+          {/* Zone 2: Clean single-line text nav links (Desktop) */}
           <nav
             aria-label="ناوبری اصلی"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[#575854]"
@@ -238,6 +583,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
+                  data-log-ignore={item.id === "console" ? "true" : undefined}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
@@ -332,7 +678,14 @@ export default function App() {
                   type="button"
                   role="tab"
                   aria-selected={librarySubTab === "atlas"}
-                  onClick={() => setLibrarySubTab("atlas")}
+                  onClick={() => {
+                    setLibrarySubTab("atlas");
+                    logBehavior({
+                      category: "navigation",
+                      section: ALL_SECTION_LABELS.library,
+                      action: "تغییر زیرتب به اطلس ۷ فرم صورت",
+                    });
+                  }}
                   className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     librarySubTab === "atlas"
                       ? "bg-white text-[#141513] shadow-xs"
@@ -345,7 +698,14 @@ export default function App() {
                   type="button"
                   role="tab"
                   aria-selected={librarySubTab === "history"}
-                  onClick={() => setLibrarySubTab("history")}
+                  onClick={() => {
+                    setLibrarySubTab("history");
+                    logBehavior({
+                      category: "navigation",
+                      section: ALL_SECTION_LABELS.library,
+                      action: "تغییر زیرتب به تاریخچه اسکن‌ها",
+                    });
+                  }}
                   className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     librarySubTab === "history"
                       ? "bg-white text-[#141513] shadow-xs"
@@ -375,14 +735,23 @@ export default function App() {
             )}
           </div>
         )}
+
+        {activeTab === "console" && adminToken && (
+          <BehaviorConsole
+            adminToken={adminToken}
+            knownSections={KNOWN_VISITOR_SECTIONS}
+            onLogout={handleAdminLogout}
+            onSessionExpired={handleAdminSessionExpired}
+          />
+        )}
       </main>
 
-      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar (Compact 56px, combined sticky <= 15%) */}
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
       <nav
         aria-label="ناوبری موبایل"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] pb-safe"
       >
-        <div className="grid grid-cols-5 h-14">
+        <div className={`grid h-14 ${adminToken ? "grid-cols-6" : "grid-cols-5"}`}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -390,6 +759,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                data-log-ignore={item.id === "console" ? "true" : undefined}
                 aria-current={active ? "page" : undefined}
                 onClick={() => setActiveTab(item.id)}
                 className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
@@ -399,7 +769,7 @@ export default function App() {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 inset-x-4 h-[2.5px] rounded-b-full bg-[#0F5C4D]"
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#0F5C4D]"
                   />
                 )}
                 <Icon className={`w-5 h-5 ${active ? "stroke-[2.3]" : "stroke-[1.75]"}`} />
@@ -411,6 +781,13 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Admin Authentication Gate Modal */}
+      <AdminAuthModal
+        open={adminModalOpen}
+        onClose={() => setAdminModalOpen(false)}
+        onAuthenticated={handleAdminAuthenticated}
+      />
 
       {/* Mobile PWA Install Sheet & Offline Connectivity Indicator */}
       <MobileInstallSheet

@@ -28,6 +28,7 @@ import {
 } from "../lib/faceGeometry";
 import { getImageFaceLandmarker, getVideoFaceLandmarker } from "../lib/faceLandmarkerService";
 import { formatFaNumber } from "../data/faceShapes";
+import { logBehavior } from "../lib/behaviorLogger";
 
 export interface CapturedFacePayload {
   capturedImageDataUrl: string;
@@ -142,12 +143,19 @@ export function CameraScanner({
     };
   }, [stopCamera]);
 
-  const captureFromVideo = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || video.videoWidth === 0 || video.videoHeight === 0 || isCapturingRef.current) {
-      return;
-    }
-    isCapturingRef.current = true;
+  const captureFromVideo = useCallback(
+    (source: "auto" | "manual" = "manual") => {
+      const video = videoRef.current;
+      if (!video || video.videoWidth === 0 || video.videoHeight === 0 || isCapturingRef.current) {
+        return;
+      }
+      isCapturingRef.current = true;
+      logBehavior({
+        category: "camera",
+        section: "اسکن دوربین",
+        action: source === "auto" ? "ثبت خودکار چهره پس از تراز" : "ثبت دستی تصویر چهره",
+        details: `دوربین ${facingModeRef.current === "user" ? "جلو" : "عقب"} · ابعاد ${video.videoWidth}×${video.videoHeight}`,
+      });
 
     try {
       const vw = video.videoWidth;
@@ -172,8 +180,8 @@ export function CameraScanner({
         );
       }
 
-      // Render crisp portrait JPEG (max 960px dimension)
-      const maxDim = 960;
+      // Render crisp portrait JPEG (max 768px dimension for fast reliable upload)
+      const maxDim = 768;
       const scale = Math.min(1, maxDim / Math.max(vw, vh));
       const outW = Math.round(vw * scale);
       const outH = Math.round(vh * scale);
@@ -189,7 +197,7 @@ export function CameraScanner({
         ctx.scale(-1, 1);
       }
       ctx.drawImage(video, 0, 0, outW, outH);
-      const fullDataUrl = captureCanvas.toDataURL("image/jpeg", 0.88);
+      const fullDataUrl = captureCanvas.toDataURL("image/jpeg", 0.84);
       const base64 = fullDataUrl.split(",")[1] ?? "";
 
       // Create compact thumbnail for localStorage history
@@ -411,6 +419,13 @@ export function CameraScanner({
         video.srcObject = stream;
         await video.play();
 
+        logBehavior({
+          category: "camera",
+          section: "اسکن دوربین",
+          action: `روشن شدن دوربین (${requestedFacing === "user" ? "سلفی" : "عقب"})`,
+          details: `رزولوشن استریم: ${video.videoWidth}×${video.videoHeight}`,
+        });
+
         const landmarker = await getVideoFaceLandmarker();
         setModelState("ready");
 
@@ -480,7 +495,7 @@ export function CameraScanner({
               }
               progress = Math.min(1, (now - readySinceRef.current) / AUTO_CAPTURE_HOLD_MS);
               if (progress >= 1 && !isCapturingRef.current) {
-                captureFromVideo();
+                captureFromVideo("auto");
                 return;
               }
             } else {
@@ -560,6 +575,13 @@ export function CameraScanner({
     setCameraError(null);
     stopCamera();
 
+    logBehavior({
+      category: "camera",
+      section: "اسکن دوربین",
+      action: "انتخاب تصویر از گالری",
+      details: `${file.name} (${Math.round(file.size / 1024)} KB)`,
+    });
+
     try {
       const objectUrl = URL.createObjectURL(file);
       const img = new Image();
@@ -574,8 +596,8 @@ export function CameraScanner({
       const iw = img.naturalWidth;
       const ih = img.naturalHeight;
 
-      // Resize into clean JPEG canvas (max 960px)
-      const maxDim = 960;
+      // Resize into clean JPEG canvas (max 768px)
+      const maxDim = 768;
       const scale = Math.min(1, maxDim / Math.max(iw, ih));
       const outW = Math.round(iw * scale);
       const outH = Math.round(ih * scale);
@@ -587,7 +609,7 @@ export function CameraScanner({
       if (!ctx) throw new Error("خطا در پردازش تصویر.");
       ctx.drawImage(img, 0, 0, outW, outH);
 
-      const fullDataUrl = canvas.toDataURL("image/jpeg", 0.88);
+      const fullDataUrl = canvas.toDataURL("image/jpeg", 0.84);
       const base64 = fullDataUrl.split(",")[1] ?? "";
 
       // Thumbnail
@@ -817,7 +839,7 @@ export function CameraScanner({
                 {/* Primary Shutter Trigger */}
                 <button
                   type="button"
-                  onClick={captureFromVideo}
+                  onClick={() => captureFromVideo("manual")}
                   disabled={modelState === "loading"}
                   aria-label="ثبت تصویر و تحلیل فرم صورت"
                   className="relative w-16 h-16 rounded-full bg-white p-1.5 shadow-lg active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
