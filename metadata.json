@@ -1,0 +1,6 @@
+{
+  "name": "رخ‌سنج — تشخیص دقیق فرم صورت",
+  "description": "تشخیص دقیق فرم صورت از طریق دوربین گوشی با اندازه‌گیری سه‌بعدی نقاط چهره، کنترل زاویه سر و تحلیل هوشمند تناسبات صورت.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

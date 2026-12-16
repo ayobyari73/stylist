@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0F5C4D"/>
+  <!-- Outer biometric framing brackets -->
+  <path d="M128 188V148C128 136.954 136.954 128 148 128H188" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <path d="M384 188V148C384 136.954 375.046 128 364 128H324" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <path d="M128 324V364C128 375.046 136.954 384 148 384H188" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <path d="M384 324V364C384 375.046 375.046 384 364 384H324" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <!-- Anatomical face oval & measurement caliper -->
+  <ellipse cx="256" cy="256" rx="82" ry="104" stroke="#FFFFFF" stroke-width="18"/>
+  <line x1="176" y1="256" x2="336" y2="256" stroke="#A7F3D0" stroke-width="12" stroke-linecap="round"/>
+  <line x1="256" y1="156" x2="256" y2="356" stroke="#A7F3D0" stroke-width="10" stroke-dasharray="14 14" stroke-linecap="round"/>
+  <circle cx="174" cy="256" r="12" fill="#34D399"/>
+  <circle cx="338" cy="256" r="12" fill="#34D399"/>
+</svg>

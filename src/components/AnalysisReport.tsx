@@ -1,0 +1,1023 @@
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Camera,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Glasses,
+  Loader2,
+  RefreshCw,
+  Scissors,
+  Shirt,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { getBeardsForFaceShape } from "../data/beardStyles";
+import { getFramesForFaceShape } from "../data/glassesStyles";
+import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
+import {
+  AiFaceAnalysis,
+  FaceShapeId,
+  GeometricAssessment,
+  LandmarkKeypoints,
+  StylePreference,
+} from "../types/face";
+import { BeardDiagram } from "./BeardDiagram";
+import { GlassesDiagram } from "./GlassesDiagram";
+import { ShapeDiagram } from "./ShapeDiagram";
+
+interface AnalysisReportProps {
+  imageDataUrl: string | null;
+  geometric: GeometricAssessment | null;
+  aiAnalysis: AiFaceAnalysis | null;
+  isAnalyzingAi: boolean;
+  aiError: string | null;
+  stylePreference: StylePreference;
+  onChangeStyleAndReanalyze: (pref: StylePreference) => void;
+  onRetryAi: () => void;
+  onStartNewScan: () => void;
+  onOpenBeardAdvisor: () => void;
+  onOpenGlassesAdvisor: () => void;
+}
+
+type RecommendationTab = "beard" | "glasses" | "style";
+
+function AnnotatedPortrait({
+  imageDataUrl,
+  keypoints,
+  showOverlay,
+}: {
+  imageDataUrl: string;
+  keypoints: LandmarkKeypoints | null;
+  showOverlay: boolean;
+}) {
+  const [imgSize, setImgSize] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    setImgSize(null);
+  }, [imageDataUrl]);
+
+  const vw = imgSize?.w ?? 100;
+  const vh = imgSize?.h ?? 100;
+  const unit = Math.min(vw, vh);
+
+  return (
+    <div className="w-full rounded-2xl overflow-hidden bg-[#141513] border border-[#E5E5E0] flex items-center justify-center max-h-[460px]">
+      <div className="relative inline-block max-w-full max-h-[460px]">
+        <img
+          src={imageDataUrl}
+          alt="تصویر ثبت‌شده برای تحلیل فرم صورت"
+          referrerPolicy="no-referrer"
+          onLoad={(e) => {
+            const el = e.currentTarget;
+            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+              setImgSize({ w: el.naturalWidth, h: el.naturalHeight });
+            }
+          }}
+          className="block max-h-[460px] w-auto max-w-full h-auto"
+        />
+        {showOverlay && keypoints && (
+          <svg
+            viewBox={`0 0 ${vw} ${vh}`}
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          >
+            {/* Face contour */}
+            <polygon
+              points={keypoints.contour.map((p) => `${p.x * vw},${p.y * vh}`).join(" ")}
+              fill="none"
+              stroke="rgba(255,255,255,0.45)"
+              strokeWidth={unit * 0.0045}
+            />
+
+            {/* Vertical length axis */}
+            <line
+              x1={keypoints.hairlineEst.x * vw}
+              y1={keypoints.hairlineEst.y * vh}
+              x2={keypoints.chinBottom.x * vw}
+              y2={keypoints.chinBottom.y * vh}
+              stroke="rgba(255,255,255,0.78)"
+              strokeWidth={unit * 0.0045}
+              strokeDasharray={`${unit * 0.016} ${unit * 0.016}`}
+            />
+
+            {/* Forehead width */}
+            <line
+              x1={keypoints.foreheadLeft.x * vw}
+              y1={keypoints.foreheadLeft.y * vh}
+              x2={keypoints.foreheadRight.x * vw}
+              y2={keypoints.foreheadRight.y * vh}
+              stroke="#FFFFFF"
+              strokeWidth={unit * 0.0065}
+            />
+            <circle
+              cx={keypoints.foreheadLeft.x * vw}
+              cy={keypoints.foreheadLeft.y * vh}
+              r={unit * 0.011}
+              fill="#FFFFFF"
+            />
+            <circle
+              cx={keypoints.foreheadRight.x * vw}
+              cy={keypoints.foreheadRight.y * vh}
+              r={unit * 0.011}
+              fill="#FFFFFF"
+            />
+
+            {/* Cheekbone width */}
+            <line
+              x1={keypoints.cheekLeft.x * vw}
+              y1={keypoints.cheekLeft.y * vh}
+              x2={keypoints.cheekRight.x * vw}
+              y2={keypoints.cheekRight.y * vh}
+              stroke="#34D399"
+              strokeWidth={unit * 0.0085}
+            />
+            <circle
+              cx={keypoints.cheekLeft.x * vw}
+              cy={keypoints.cheekLeft.y * vh}
+              r={unit * 0.0125}
+              fill="#34D399"
+            />
+            <circle
+              cx={keypoints.cheekRight.x * vw}
+              cy={keypoints.cheekRight.y * vh}
+              r={unit * 0.0125}
+              fill="#34D399"
+            />
+
+            {/* Jawline width */}
+            <line
+              x1={keypoints.jawLeft.x * vw}
+              y1={keypoints.jawLeft.y * vh}
+              x2={keypoints.jawRight.x * vw}
+              y2={keypoints.jawRight.y * vh}
+              stroke="#FBBF24"
+              strokeWidth={unit * 0.007}
+            />
+            <circle
+              cx={keypoints.jawLeft.x * vw}
+              cy={keypoints.jawLeft.y * vh}
+              r={unit * 0.0115}
+              fill="#FBBF24"
+            />
+            <circle
+              cx={keypoints.jawRight.x * vw}
+              cy={keypoints.jawRight.y * vh}
+              r={unit * 0.0115}
+              fill="#FBBF24"
+            />
+
+            {/* Top & bottom nodes */}
+            <circle
+              cx={keypoints.hairlineEst.x * vw}
+              cy={keypoints.hairlineEst.y * vh}
+              r={unit * 0.0105}
+              fill="#FFFFFF"
+            />
+            <circle
+              cx={keypoints.chinBottom.x * vw}
+              cy={keypoints.chinBottom.y * vh}
+              r={unit * 0.0105}
+              fill="#FFFFFF"
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AnalysisReport({
+  imageDataUrl,
+  geometric,
+  aiAnalysis,
+  isAnalyzingAi,
+  aiError,
+  stylePreference,
+  onChangeStyleAndReanalyze,
+  onRetryAi,
+  onStartNewScan,
+  onOpenBeardAdvisor,
+  onOpenGlassesAdvisor,
+}: AnalysisReportProps) {
+  const [showCalipers, setShowCalipers] = useState(true);
+  const [copiedBarber, setCopiedBarber] = useState(false);
+  const [copiedOptician, setCopiedOptician] = useState(false);
+  const [recTab, setRecTab] = useState<RecommendationTab>(
+    stylePreference === "female" ? "glasses" : "beard"
+  );
+
+  useEffect(() => {
+    if (stylePreference === "female" && recTab === "beard") {
+      setRecTab("glasses");
+    }
+  }, [stylePreference, recTab]);
+
+  if (!imageDataUrl && !geometric && !aiAnalysis) {
+    return (
+      <div className="bg-white rounded-3xl border border-[#E5E5E0] p-8 sm:p-14 text-center max-w-2xl mx-auto">
+        <div className="w-14 h-14 rounded-2xl bg-[#F2F2EE] text-[#2D2F2B] flex items-center justify-center mx-auto mb-5">
+          <Camera className="w-6 h-6" />
+        </div>
+        <h2 className="text-xl font-bold text-[#141513] mb-2">
+          هنوز اسکن فعالی ثبت نشده است
+        </h2>
+        <p className="text-sm text-[#575854] leading-relaxed max-w-md mx-auto mb-6">
+          ابتدا از بخش اسکن دوربین چهره خود را ثبت کنید یا یک عکس تمام‌رخ از گالری انتخاب کنید تا تحلیل دقیق فرم صورت نمایش داده شود.
+        </p>
+        <button
+          type="button"
+          onClick={onStartNewScan}
+          className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+        >
+          شروع اسکن با دوربین
+        </button>
+      </div>
+    );
+  }
+
+  const finalShapeId: FaceShapeId =
+    aiAnalysis?.primaryShape ?? geometric?.primaryShape ?? "oval";
+  const secondaryShapeId: FaceShapeId | null =
+    aiAnalysis && aiAnalysis.secondaryShape !== "none"
+      ? aiAnalysis.secondaryShape
+      : geometric?.secondaryShape ?? null;
+  const finalConfidence = aiAnalysis?.confidence ?? geometric?.confidence ?? 0;
+  const shapeMeta = FACE_SHAPES[finalShapeId];
+  const secondaryMeta = secondaryShapeId ? FACE_SHAPES[secondaryShapeId] : null;
+
+  const rankedScores = aiAnalysis?.shapeScores?.length
+    ? [...aiAnalysis.shapeScores].sort((a, b) => b.score - a.score)
+    : geometric?.scores ?? [];
+
+  const metrics = geometric?.metrics ?? null;
+  const fallbackBeards = getBeardsForFaceShape(finalShapeId);
+  const fallbackFrames = getFramesForFaceShape(finalShapeId);
+  const aiBeardGuide = aiAnalysis?.beardGuide ?? null;
+  const aiGlassesGuide = aiAnalysis?.glassesGuide ?? null;
+
+  const handleCopyBarberNote = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedBarber(true);
+      setTimeout(() => setCopiedBarber(false), 2000);
+    } catch {
+      // Ignore clipboard restrictions gracefully
+    }
+  };
+
+  const handleCopyOpticianNote = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedOptician(true);
+      setTimeout(() => setCopiedOptician(false), 2000);
+    } catch {
+      // Ignore clipboard restrictions gracefully
+    }
+  };
+
+  const recTabs: { id: RecommendationTab; label: string; icon: typeof Scissors }[] =
+    stylePreference === "female"
+      ? [
+          { id: "glasses", label: "راهنمای عینک", icon: Glasses },
+          { id: "style", label: "مو و استایل", icon: Sparkles },
+        ]
+      : [
+          { id: "beard", label: "مدل ریش", icon: Scissors },
+          { id: "glasses", label: "راهنمای عینک", icon: Glasses },
+          { id: "style", label: "مو و استایل", icon: Sparkles },
+        ];
+
+  return (
+    <div className="space-y-8">
+      {/* Top Diagnosis Hero */}
+      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Captured Portrait + Calipers */}
+          <div className="lg:col-span-4 flex flex-col gap-3">
+            {imageDataUrl ? (
+              <AnnotatedPortrait
+                imageDataUrl={imageDataUrl}
+                keypoints={geometric?.keypoints ?? null}
+                showOverlay={showCalipers}
+              />
+            ) : (
+              <div className="w-full aspect-[3/4] rounded-2xl bg-[#F2F2EE] flex items-center justify-center">
+                <ShapeDiagram shape={finalShapeId} active className="w-36 h-48" />
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-xs text-[#575854]">
+              {geometric ? (
+                <button
+                  type="button"
+                  onClick={() => setShowCalipers((v) => !v)}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl hover:bg-[#F2F2EE] text-[#2D2F2B] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {showCalipers ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  <span>{showCalipers ? "مخفی‌سازی خطوط" : "نمایش خطوط"}</span>
+                </button>
+              ) : (
+                <span>تحلیل بصری هوشمند</span>
+              )}
+
+              <button
+                type="button"
+                onClick={onStartNewScan}
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-2.5 rounded-xl hover:bg-[#F2F2EE] text-[#0F5C4D] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Camera className="w-4 h-4" />
+                <span>اسکن مجدد</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Primary Classification & Reasoning */}
+          <div className="lg:col-span-8 flex flex-col justify-between gap-6">
+            <div>
+              {/* Quiet unboxed metadata line */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#575854] mb-3">
+                <span>
+                  {aiAnalysis
+                    ? "تأیید ترکیبی سنسور سه‌بعدی و بینایی هوشمند"
+                    : isAnalyzingAi
+                      ? "اندازه‌گیری سه‌بعدی اولیه — در حال تکمیل با تحلیل هوشمند"
+                      : "اندازه‌گیری هندسی ۴۷۸ نقطه چهره"}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums font-semibold text-[#0F5C4D]">
+                  اطمینان {formatFaNumber(finalConfidence)}٪
+                </span>
+                {metrics && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      میانگین {formatFaNumber(metrics.samplesAveraged)} فریم
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-3xl sm:text-4xl font-extrabold text-[#141513] tracking-tight mb-2">
+                    فرم صورت {shapeMeta.nameFa}
+                  </h1>
+                  <div className="text-sm text-[#575854] flex flex-wrap items-center gap-2">
+                    <span>{shapeMeta.shortTag}</span>
+                    {secondaryMeta && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>گرایش ثانویه به فرم {secondaryMeta.nameFa}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="hidden sm:block shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
+                  <ShapeDiagram shape={finalShapeId} active className="w-16 h-24" />
+                </div>
+              </div>
+
+              {/* AI Loading State */}
+              {isAnalyzingAi && (
+                <div className="mt-5 p-4 rounded-2xl bg-[#F4F8F6] border border-[#D4E6E0] flex items-center gap-3 text-sm text-[#0F5C4D]">
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>
+                    در حال بررسی دقیق خط رویش مو، برجستگی استخوان گونه و تهیه راهنمای استایل اختصاصی...
+                  </span>
+                </div>
+              )}
+
+              {/* AI Error State */}
+              {!isAnalyzingAi && aiError && (
+                <div
+                  role="alert"
+                  className="mt-5 p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#991B1B]"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-semibold mb-0.5">
+                        تکمیل تحلیل هوشمند ناموفق بود
+                      </div>
+                      <p className="text-xs leading-relaxed opacity-90">{aiError}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onRetryAi}
+                    className="shrink-0 min-h-[44px] sm:min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#FECACA] hover:bg-[#FEE2E2] text-xs font-semibold text-[#991B1B] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>تلاش مجدد</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Main Morphometric Summary */}
+              <p className="mt-5 text-base text-[#2D2F2B] leading-8">
+                {aiAnalysis?.summary || shapeMeta.summary}
+              </p>
+
+              {/* Hairline & Photo Quality Notes */}
+              {aiAnalysis?.hairlineObserved && (
+                <div className="mt-4 pt-4 border-t border-[#EFEFEA] text-sm text-[#4A4C47]">
+                  <span className="font-semibold text-[#141513]">مشاهده خط رویش و پیشانی: </span>
+                  <span>{aiAnalysis.hairlineObserved}</span>
+                </div>
+              )}
+
+              {aiAnalysis?.photoQualityNote && aiAnalysis.photoQualityNote.trim().length > 2 && (
+                <div className="mt-3 text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl px-3.5 py-2.5 leading-relaxed">
+                  نکته کیفیت تصویر: {aiAnalysis.photoQualityNote}
+                </div>
+              )}
+            </div>
+
+            {/* Key Traits Grid (Hairline divided) */}
+            {aiAnalysis?.keyTraits && aiAnalysis.keyTraits.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 pt-5 border-t border-[#EFEFEA]">
+                {aiAnalysis.keyTraits.map((trait, idx) => (
+                  <div key={idx}>
+                    <div className="text-xs font-semibold text-[#0F5C4D] mb-1">
+                      {trait.label}
+                    </div>
+                    <p className="text-sm text-[#3F413C] leading-relaxed">{trait.detail}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Anthropometric Breakdown + 7-Shape Scores */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+        {/* Measured Proportions */}
+        <section className="lg:col-span-7 bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7">
+          <div className="flex items-center justify-between gap-3 mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-[#141513]">
+                اندازه‌گیری‌های هندسی چهره
+              </h2>
+              <p className="text-xs text-[#6B6D67] mt-0.5">
+                {metrics
+                  ? "استخراج‌شده از نقاط سه‌بعدی صورت با تصحیح نسبت تصویر"
+                  : "الگوی تناسبات مرجع برای فرم تشخیص‌داده‌شده"}
+              </p>
+            </div>
+            {metrics && (
+              <span className="text-xs font-mono tabular-nums text-[#575854]">
+                طول/عرض: {formatFaNumber(metrics.lengthToWidthRatio, 2)}
+              </span>
+            )}
+          </div>
+
+          {/* Horizontal Width Profile Bars */}
+          <div className="space-y-4 mb-7">
+            {(
+              [
+                {
+                  label: "عرض پیشانی",
+                  val: metrics?.widthProfile.forehead ?? shapeMeta.proportions.forehead,
+                  color: "bg-[#2D2F2B]",
+                },
+                {
+                  label: "عرض گونه‌ها",
+                  val: metrics?.widthProfile.cheekbones ?? shapeMeta.proportions.cheekbones,
+                  color: "bg-[#0F5C4D]",
+                },
+                {
+                  label: "عرض خط فک",
+                  val: metrics?.widthProfile.jawline ?? shapeMeta.proportions.jawline,
+                  color: "bg-[#B45309]",
+                },
+                {
+                  label: "عرض چانه",
+                  val: metrics?.widthProfile.chin ?? shapeMeta.proportions.chin,
+                  color: "bg-[#6B6D67]",
+                },
+              ] as const
+            ).map((row) => (
+              <div key={row.label}>
+                <div className="flex items-center justify-between text-sm mb-1.5">
+                  <span className="text-[#2D2F2B] font-medium">{row.label}</span>
+                  <span className="font-mono tabular-nums text-xs text-[#575854]">
+                    {formatFaNumber(row.val)}٪
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#EFEFEA] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${row.color} transition-all duration-500`}
+                    style={{ width: `${Math.max(8, Math.min(100, row.val))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Exact Biometric Table */}
+          {metrics && (
+            <div className="border-t border-[#EFEFEA] pt-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <div className="text-xs text-[#6B6D67] mb-1">نسبت طول به عرض</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#141513]">
+                  {formatFaNumber(metrics.lengthToWidthRatio, 2)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[#6B6D67] mb-1">زاویه استخوان فک</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#141513]">
+                  {formatFaNumber(metrics.jawAngleDeg, 1)}°
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[#6B6D67] mb-1">نسبت فک به گونه</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#141513]">
+                  {formatFaNumber(metrics.jawToCheekRatio * 100, 0)}٪
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-[#6B6D67] mb-1">توازن سه‌بخش عمودی</div>
+                <div className="text-sm font-bold font-mono tabular-nums text-[#141513] mt-1">
+                  {formatFaNumber(metrics.facialThirds[0])} / {formatFaNumber(metrics.facialThirds[1])} / {formatFaNumber(metrics.facialThirds[2])}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 7-Shape Similarity Ranking */}
+        <section className="lg:col-span-5 bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7">
+          <h2 className="text-lg font-bold text-[#141513] mb-1">
+            میزان تطابق با ۷ فرم استاندارد
+          </h2>
+          <p className="text-xs text-[#6B6D67] mb-6">
+            مقایسه نزدیکی هندسی چهره شما با تمام فرم‌های اصلی
+          </p>
+
+          <div className="space-y-3.5">
+            {rankedScores.map((item, idx) => {
+              const meta = FACE_SHAPES[item.shape];
+              if (!meta) return null;
+              const isTop = idx === 0;
+              return (
+                <div key={item.shape} className="flex items-center gap-3">
+                  <div className="w-28 shrink-0 text-sm font-medium text-[#141513] truncate">
+                    {meta.nameFa}
+                  </div>
+                  <div className="flex-1 h-2 rounded-full bg-[#EFEFEA] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isTop ? "bg-[#0F5C4D]" : "bg-[#B8BAB3]"
+                      }`}
+                      style={{ width: `${Math.max(4, Math.min(100, item.score))}%` }}
+                    />
+                  </div>
+                  <div
+                    className={`w-10 text-left text-xs font-mono tabular-nums shrink-0 ${
+                      isTop ? "font-bold text-[#0F5C4D]" : "text-[#575854]"
+                    }`}
+                  >
+                    {formatFaNumber(item.score)}٪
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* Unified Tabbed Personalized Recommendations Hub */}
+      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-8 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#EFEFEA]">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-[#141513]">
+              پیشنهادهای اختصاصی برای فرم صورت {shapeMeta.nameFa}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#575854] mt-1">
+              تنظیم‌شده بر اساس عرض گونه‌ها، خط فک و تناسبات چهره شما
+            </p>
+          </div>
+
+          {/* Style Mode Switcher */}
+          <div
+            role="radiogroup"
+            aria-label="تغییر سبک پیشنهادها"
+            className="grid grid-cols-3 gap-1 p-1 bg-[#F2F2EE] rounded-xl shrink-0"
+          >
+            {(
+              [
+                { id: "neutral", label: "عمومی" },
+                { id: "female", label: "زنانه" },
+                { id: "male", label: "مردانه" },
+              ] as const
+            ).map((opt) => {
+              const active = stylePreference === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={isAnalyzingAi}
+                  onClick={() => onChangeStyleAndReanalyze(opt.id)}
+                  className={`min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                    active
+                      ? "bg-white text-[#141513] shadow-xs"
+                      : "text-[#575854] hover:text-[#141513]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Clean Underline Tab Switcher */}
+        <div
+          role="tablist"
+          aria-label="بخش‌های پیشنهاد استایل"
+          className="flex items-center gap-2 sm:gap-6 border-b border-[#EFEFEA] overflow-x-auto"
+        >
+          {recTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = recTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setRecTab(tab.id)}
+                className={`min-h-[46px] px-2 sm:px-3 pb-3 -mb-px border-b-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? "border-[#0F5C4D] text-[#141513]"
+                    : "border-transparent text-[#575854] hover:text-[#141513]"
+                }`}
+              >
+                <Icon className={`w-4 h-4 ${active ? "text-[#0F5C4D]" : "text-[#6B6D67]"}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab Panel 1: Beard Recommendations */}
+        {recTab === "beard" && stylePreference !== "female" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold text-[#0F5C4D]">
+                {aiBeardGuide
+                  ? "نسخه اختصاصی مدل ریش بر اساس تصویر و زوایای فک شما"
+                  : `مدل‌های ریش متناسب با فرم صورت ${shapeMeta.nameFa}`}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {aiBeardGuide?.barberSummary && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyBarberNote(aiBeardGuide.barberSummary)}
+                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {copiedBarber ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#0F5C4D]" />
+                        <span>کپی شد</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>کپی راهنمای آرایشگر</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenBeardAdvisor}
+                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E5E0] hover:bg-[#F7F7F5] text-[#0F5C4D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>مشاهده همه مدل‌های ریش</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {aiBeardGuide?.barberSummary && (
+              <div className="p-4 rounded-2xl bg-[#F7F7F5] text-sm text-[#2D2F2B] leading-relaxed">
+                <span className="font-semibold text-[#141513]">دستورالعمل کوتاه برای آرایشگر: </span>
+                {aiBeardGuide.barberSummary}
+              </div>
+            )}
+
+            {aiBeardGuide && aiBeardGuide.recommendedBeards.length > 0 ? (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {aiBeardGuide.recommendedBeards.map((beard, idx) => (
+                    <article
+                      key={`${beard.styleKey}-${idx}`}
+                      className="flex items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                    >
+                      <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
+                        <BeardDiagram
+                          styleKey={beard.styleKey}
+                          active={idx === 0}
+                          className="w-16 h-22 sm:w-18 sm:h-24"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className="text-base font-bold text-[#141513]">{beard.name}</h3>
+                          <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] shrink-0">
+                            تناسب {formatFaNumber(beard.matchPercent)}٪
+                          </span>
+                        </div>
+                        <p className="text-sm text-[#3F413C] leading-relaxed">{beard.whyItWorks}</p>
+                        <div className="text-xs text-[#575854] space-y-1 pt-1 leading-relaxed">
+                          <div>
+                            <span className="font-semibold text-[#141513]">اندازه اصلاح: </span>
+                            {beard.trimSpec}
+                          </div>
+                          <div>
+                            <span className="font-semibold text-[#141513]">خط گونه و گردن: </span>
+                            {beard.cheekAndNeckLine}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {aiBeardGuide.avoidBeards.length > 0 && (
+                  <div className="pt-4 border-t border-[#EFEFEA]">
+                    <div className="text-xs font-semibold text-[#6B6D67] mb-3">
+                      مدل‌های ریشی که کمتر پیشنهاد می‌شوند
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {aiBeardGuide.avoidBeards.map((avoid, idx) => (
+                        <div key={idx} className="flex items-start gap-2.5 text-sm text-[#575854]">
+                          <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
+                          <div>
+                            <span className="font-semibold text-[#2D2F2B]">{avoid.name}: </span>
+                            <span>{avoid.reason}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {fallbackBeards.recommended.slice(0, 4).map((beard, idx) => (
+                  <article
+                    key={beard.key}
+                    className="flex items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                  >
+                    <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
+                      <BeardDiagram
+                        styleKey={beard.key}
+                        active={idx === 0}
+                        className="w-16 h-22 sm:w-18 sm:h-24"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="text-xs text-[#575854]">{beard.lengthLabelFa}</div>
+                      <h3 className="text-base font-bold text-[#141513]">{beard.nameFa}</h3>
+                      <p className="text-sm text-[#3F413C] leading-relaxed">
+                        {beard.shapeBenefit[finalShapeId] || beard.description}
+                      </p>
+                      <div className="text-xs text-[#575854] pt-1">
+                        گونه‌ها: {beard.cheeksMm} · چانه: {beard.chinMm}
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab Panel 2: Eyewear Recommendations */}
+        {recTab === "glasses" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold text-[#0F5C4D]">
+                {aiGlassesGuide
+                  ? "پیشنهاد اختصاصی فریم عینک بر اساس عرض گونه‌ها و خط ابرو"
+                  : `فریم‌های عینک متناسب با فرم صورت ${shapeMeta.nameFa}`}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {aiGlassesGuide?.opticianSummary && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyOpticianNote(aiGlassesGuide.opticianSummary)}
+                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {copiedOptician ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#0F5C4D]" />
+                        <span>کپی شد</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>کپی راهنمای عینک‌سازی</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenGlassesAdvisor}
+                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E5E0] hover:bg-[#F7F7F5] text-[#0F5C4D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>راهنمای کامل عینک</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {aiGlassesGuide?.opticianSummary && (
+              <div className="p-4 rounded-2xl bg-[#F7F7F5] text-sm text-[#2D2F2B] leading-relaxed">
+                <span className="font-semibold text-[#141513]">خلاصه برای عینک‌سازی: </span>
+                {aiGlassesGuide.opticianSummary}
+              </div>
+            )}
+
+            {aiGlassesGuide && aiGlassesGuide.recommendedFrames.length > 0 ? (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {aiGlassesGuide.recommendedFrames.map((frame, idx) => (
+                    <article
+                      key={`${frame.frameKey}-${idx}`}
+                      className="flex flex-col sm:flex-row items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                    >
+                      <div className="shrink-0 p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] w-full sm:w-28 flex items-center justify-center">
+                        <GlassesDiagram
+                          frameKey={frame.frameKey}
+                          active={idx === 0}
+                          className="w-24 h-14"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className="text-base font-bold text-[#141513]">{frame.name}</h3>
+                          <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] shrink-0">
+                            تناسب {formatFaNumber(frame.matchPercent)}٪
+                          </span>
+                        </div>
+                        <div className="text-xs text-[#575854]">{frame.usageType}</div>
+                        <p className="text-sm text-[#3F413C] leading-relaxed">{frame.whyItWorks}</p>
+                        <div className="text-xs text-[#575854] pt-1 leading-relaxed">
+                          <span className="font-semibold text-[#141513]">سایز و پل بینی: </span>
+                          {frame.sizeAndBridgeTip}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {aiGlassesGuide.avoidFrames.length > 0 && (
+                  <div className="pt-4 border-t border-[#EFEFEA]">
+                    <div className="text-xs font-semibold text-[#6B6D67] mb-3">
+                      فریم‌هایی که کمتر پیشنهاد می‌شوند
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {aiGlassesGuide.avoidFrames.map((avoid, idx) => (
+                        <div key={idx} className="flex items-start gap-2.5 text-sm text-[#575854]">
+                          <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
+                          <div>
+                            <span className="font-semibold text-[#2D2F2B]">{avoid.name}: </span>
+                            <span>{avoid.reason}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {fallbackFrames.recommended.slice(0, 4).map((frame, idx) => (
+                  <article
+                    key={frame.key}
+                    className="flex flex-col sm:flex-row items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                  >
+                    <div className="shrink-0 p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] w-full sm:w-28 flex items-center justify-center">
+                      <GlassesDiagram
+                        frameKey={frame.key}
+                        active={idx === 0}
+                        className="w-24 h-14"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="text-xs text-[#575854]">{frame.usageLabelFa}</div>
+                      <h3 className="text-base font-bold text-[#141513]">{frame.nameFa}</h3>
+                      <p className="text-sm text-[#3F413C] leading-relaxed">
+                        {frame.shapeBenefit[finalShapeId] || frame.description}
+                      </p>
+                      <div className="text-xs text-[#575854] pt-1">{frame.lensSizeGuide}</div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab Panel 3: Hair & Overall Styling Blueprint (no duplicate glasses/beard bullets) */}
+        {recTab === "style" && (
+          <div>
+            {isAnalyzingAi ? (
+              <div className="py-12 flex flex-col items-center justify-center text-center gap-3 text-sm text-[#575854]">
+                <Loader2 className="w-6 h-6 animate-spin text-[#0F5C4D]" />
+                <span>در حال آماده‌سازی پیشنهادهای مدل مو، اکسسوری و یقه لباس...</span>
+              </div>
+            ) : aiAnalysis?.styling ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Hairstyles */}
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
+                    <Scissors className="w-4 h-4 text-[#0F5C4D]" />
+                    <h3>مدل موی مناسب</h3>
+                  </div>
+                  <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
+                    {aiAnalysis.styling.hairstylesGood.map((item, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {aiAnalysis.styling.hairstylesAvoid.length > 0 && (
+                    <div className="pt-4 border-t border-[#EFEFEA]">
+                      <div className="text-xs font-semibold text-[#6B6D67] mb-2">
+                        مدل موهایی که کمتر توصیه می‌شوند
+                      </div>
+                      <ul className="space-y-2 text-sm text-[#575854] leading-relaxed">
+                        {aiAnalysis.styling.hairstylesAvoid.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2.5">
+                            <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                {/* Grooming / Makeup & Necklines */}
+                <div className="space-y-6">
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
+                      <Sparkles className="w-4 h-4 text-[#0F5C4D]" />
+                      <h3>
+                        {stylePreference === "female"
+                          ? "کانتورینگ، ابرو و گوشواره"
+                          : "تعادل‌بخشی بصری و جزئیات چهره"}
+                      </h3>
+                    </div>
+                    <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
+                      {aiAnalysis.styling.groomingOrMakeup.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-4 pt-5 border-t border-[#EFEFEA]">
+                    <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
+                      <Shirt className="w-4 h-4 text-[#0F5C4D]" />
+                      <h3>مدل یقه لباس متناسب</h3>
+                    </div>
+                    <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
+                      {aiAnalysis.styling.necklines.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="py-8 text-sm text-[#575854]">
+                برای مشاهده پیشنهادهای اختصاصی مدل مو و یقه لباس، تحلیل هوشمند را مجدداً اجرا کنید.
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
