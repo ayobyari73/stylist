@@ -67,6 +67,14 @@ interface ActiveSession {
   aiAnalysis: AiFaceAnalysis | null;
 }
 
+const AUTO_RETRY_DELAYS_MS = [1500, 3000] as const;
+const PER_ATTEMPT_TIMEOUT_MS = 35_000;
+const RETRY_COOLDOWN_SECONDS = 8;
+const EXTENDED_COOLDOWN_SECONDS = 30;
+const MAX_MANUAL_RETRIES = 3;
+const OVERLOADED_FALLBACK_MESSAGE =
+  "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.";
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("scan");
   const [librarySubTab, setLibrarySubTab] = useState<LibrarySubTab>("atlas");
@@ -74,6 +82,10 @@ export default function App() {
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiFallbackNotice, setAiFallbackNotice] = useState(false);
+  const [aiRetryAttempt, setAiRetryAttempt] = useState(0);
+  const [retryCooldownSec, setRetryCooldownSec] = useState(0);
+  const [manualRetryCount, setManualRetryCount] = useState(0);
   const [history, setHistory] = useState<SavedScanRecord[]>([]);
   const [installSheetOpen, setInstallSheetOpen] = useState(false);
 
@@ -86,9 +98,32 @@ export default function App() {
   const ignoreNextScrollResetRef = useRef<boolean>(false);
   const lastScrollYRef = useRef<number>(0);
   const scrollMilestonesRef = useRef<Set<number>>(new Set());
-  const brandTapTimestampsRef = useRef<number[]>([]);
+  const brandTapRef = useRef<{ count: number; lastAt: number; navTimer: number | null }>({
+    count: 0,
+    lastAt: 0,
+    navTimer: null,
+  });
 
   const isAdminSessionRef = useRef<boolean>(false);
+  const activeAnalysisIdRef = useRef<number>(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const retryLockRef = useRef<boolean>(false);
+
+  // Countdown timer for Retry button cooldown (prevents rage clicks)
+  useEffect(() => {
+    if (retryCooldownSec <= 0) return;
+    const timer = window.setTimeout(() => {
+      setRetryCooldownSec((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [retryCooldownSec]);
+
+  useEffect(() => {
+    return () => {
+      activeAnalysisIdRef.current += 1;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const { isInstalled } = usePWAInstall({
     onInstallConfirmed: (method) => {
@@ -128,10 +163,14 @@ export default function App() {
     });
   }, []);
 
-  // Keyboard shortcut (Ctrl+Shift+A / Alt+Shift+A) for Admin console access
+  // Keyboard shortcut (Ctrl+Shift+A / Alt+Shift+A) for Admin console access (works on both EN & FA layouts)
   useEffect(() => {
     const handleShortcut = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey || e.altKey) && e.shiftKey && e.key.toLowerCase() === "a") {
+      if (
+        (e.ctrlKey || e.metaKey || e.altKey) &&
+        e.shiftKey &&
+        (e.code === "KeyA" || e.key.toLowerCase() === "a")
+      ) {
         e.preventDefault();
         if (adminToken) {
           setActiveTab("console");
@@ -140,8 +179,22 @@ export default function App() {
         }
       }
     };
+    const handleHashChange = () => {
+      if (window.location.hash === "#/admin") {
+        if (adminToken) {
+          setActiveTab("console");
+        } else {
+          setAdminModalOpen(true);
+        }
+        window.history.replaceState({}, "", "/");
+      }
+    };
     window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      window.removeEventListener("keydown", handleShortcut);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
   }, [adminToken]);
 
   // Guard console tab: never render console without valid in-memory adminToken
@@ -301,12 +354,20 @@ export default function App() {
 
   const handleBrandTap = () => {
     const now = Date.now();
-    const recent = brandTapTimestampsRef.current.filter((ts) => now - ts < 2200);
-    recent.push(now);
-    brandTapTimestampsRef.current = recent;
+    const state = brandTapRef.current;
 
-    if (recent.length >= 5) {
-      brandTapTimestampsRef.current = [];
+    if (state.navTimer !== null) {
+      window.clearTimeout(state.navTimer);
+      state.navTimer = null;
+    }
+
+    const nextCount = now - state.lastAt <= 2000 ? state.count + 1 : 1;
+    state.count = nextCount;
+    state.lastAt = now;
+
+    if (nextCount >= 5) {
+      state.count = 0;
+      state.lastAt = 0;
       if (adminToken) {
         setActiveTab("console");
       } else {
@@ -314,7 +375,13 @@ export default function App() {
       }
       return;
     }
-    setActiveTab("scan");
+
+    if (nextCount === 1 && activeTab !== "scan") {
+      state.navTimer = window.setTimeout(() => {
+        state.navTimer = null;
+        setActiveTab("scan");
+      }, 320);
+    }
   };
 
   const handleAdminAuthenticated = (token: string) => {
@@ -342,96 +409,190 @@ export default function App() {
   }, []);
 
   const runServerAiAnalysis = useCallback(
-    async (targetSession: ActiveSession, pref: StylePreference) => {
+    async (
+      targetSession: ActiveSession,
+      pref: StylePreference,
+      options?: { isManualRetry?: boolean; nextManualRetryCount?: number }
+    ) => {
+      // Cancel any previous in-flight request or backoff sleep
+      const requestId = activeAnalysisIdRef.current + 1;
+      activeAnalysisIdRef.current = requestId;
+      abortControllerRef.current?.abort();
+
       setIsAnalyzingAi(true);
       setAiError(null);
+      setAiFallbackNotice(false);
+      setAiRetryAttempt(0);
 
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 55_000);
+      const waitBackoff = (ms: number) =>
+        new Promise<boolean>((resolve) => {
+          const timer = window.setTimeout(() => {
+            resolve(activeAnalysisIdRef.current === requestId);
+          }, ms);
+          // Poll cancellation lightly if aborted early
+          const check = window.setInterval(() => {
+            if (activeAnalysisIdRef.current !== requestId) {
+              window.clearTimeout(timer);
+              window.clearInterval(check);
+              resolve(false);
+            }
+          }, 120);
+          window.setTimeout(() => window.clearInterval(check), ms + 50);
+        });
+
+      const isTransientStatus = (status: number) =>
+        status === 503 || status === 502 || status === 504 || status === 500 || status === 429;
+
+      let finalMessage = OVERLOADED_FALLBACK_MESSAGE;
+      let isOverloaded = true;
+      let succeeded = false;
 
       try {
-        const response = await fetch("/api/analyze-face", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            imageBase64: targetSession.imageBase64,
-            mimeType: targetSession.mimeType,
-            metrics: targetSession.geometric?.metrics ?? null,
-            stylePreference: pref,
-          }),
-        });
+        for (let attempt = 0; attempt <= AUTO_RETRY_DELAYS_MS.length; attempt++) {
+          if (activeAnalysisIdRef.current !== requestId) return;
 
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          const fallbackByStatus =
-            response.status === 413
-              ? "حجم تصویر بسیار زیاد است. لطفاً تصویر دیگری انتخاب کنید."
-              : response.status === 502 || response.status === 504
-                ? "پاسخ سرور تحلیل طولانی شد. لطفاً دکمه تلاش مجدد را بزنید."
-                : `خطا در برقراری ارتباط با سرویس تحلیل هوشمند (کد ${response.status}).`;
-          throw new Error(
-            typeof data?.error === "string" ? data.error : fallbackByStatus
-          );
+          if (attempt > 0) {
+            setAiRetryAttempt(attempt);
+            const stillActive = await waitBackoff(AUTO_RETRY_DELAYS_MS[attempt - 1]);
+            if (!stillActive || activeAnalysisIdRef.current !== requestId) return;
+          }
+
+          const controller = new AbortController();
+          abortControllerRef.current = controller;
+          const timeoutId = window.setTimeout(() => controller.abort(), PER_ATTEMPT_TIMEOUT_MS);
+
+          try {
+            const response = await fetch("/api/analyze-face", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: controller.signal,
+              body: JSON.stringify({
+                imageBase64: targetSession.imageBase64,
+                mimeType: targetSession.mimeType,
+                metrics: targetSession.geometric?.metrics ?? null,
+                stylePreference: pref,
+              }),
+            });
+
+            const data = await response.json().catch(() => ({}));
+            if (activeAnalysisIdRef.current !== requestId) return;
+
+            if (response.ok && data?.analysis) {
+              const analysis = data.analysis as AiFaceAnalysis;
+              setSession((prev) =>
+                prev && prev.id === targetSession.id
+                  ? { ...prev, aiAnalysis: analysis }
+                  : prev
+              );
+              setManualRetryCount(0);
+              setRetryCooldownSec(0);
+              setAiFallbackNotice(false);
+              setAiError(null);
+              succeeded = true;
+
+              logBehavior({
+                category: "camera",
+                section: activeSectionRef.current,
+                action: `تکمیل تحلیل هوشمند: فرم ${FACE_SHAPES[analysis.primaryShape]?.nameFa ?? analysis.primaryShape}`,
+                details: `اطمینان ${formatFaNumber(analysis.confidence)}٪ · سبک ${pref}${attempt > 0 ? ` · پس از ${attempt} تلاش مجدد خودکار` : ""}`,
+              });
+
+              const record: SavedScanRecord = {
+                id: targetSession.id,
+                createdAt: new Date().toISOString(),
+                thumbnailDataUrl: targetSession.thumbnailDataUrl,
+                stylePreference: pref,
+                geometric: targetSession.geometric,
+                aiAnalysis: analysis,
+                finalShape: analysis.primaryShape,
+                finalConfidence: analysis.confidence,
+              };
+              setHistory(saveScanRecord(record));
+              return;
+            }
+
+            const explicitNonRetryable = data?.retryable === false;
+            const retryable = !explicitNonRetryable && isTransientStatus(response.status);
+            isOverloaded = retryable;
+
+            const fallbackByStatus =
+              response.status === 413
+                ? "حجم تصویر بسیار زیاد است. لطفاً تصویر دیگری انتخاب کنید."
+                : isTransientStatus(response.status)
+                  ? OVERLOADED_FALLBACK_MESSAGE
+                  : `خطا در برقراری ارتباط با سرویس تحلیل هوشمند (کد ${response.status}).`;
+
+            finalMessage =
+              typeof data?.error === "string" && data.error.trim().length > 0
+                ? data.error
+                : fallbackByStatus;
+
+            if (!retryable || attempt === AUTO_RETRY_DELAYS_MS.length) {
+              break;
+            }
+          } catch (err: unknown) {
+            if (activeAnalysisIdRef.current !== requestId) return;
+            const isTimeout = err instanceof DOMException && err.name === "AbortError";
+            isOverloaded = true;
+            finalMessage = isTimeout
+              ? OVERLOADED_FALLBACK_MESSAGE
+              : "ارتباط با سرویس تحلیل هوشمند موقتاً برقرار نشد؛ اما تحلیل دقیق هندسی چهره شما آماده است.";
+
+            if (attempt === AUTO_RETRY_DELAYS_MS.length) {
+              break;
+            }
+          } finally {
+            window.clearTimeout(timeoutId);
+            if (abortControllerRef.current === controller) {
+              abortControllerRef.current = null;
+            }
+          }
         }
 
-        const analysis = data.analysis as AiFaceAnalysis;
-        setSession((prev) =>
-          prev && prev.id === targetSession.id
-            ? { ...prev, aiAnalysis: analysis }
-            : prev
-        );
+        if (!succeeded && activeAnalysisIdRef.current === requestId) {
+          const hasGeometric = Boolean(targetSession.geometric);
+          const displayMessage =
+            hasGeometric && isOverloaded ? OVERLOADED_FALLBACK_MESSAGE : finalMessage;
 
-        logBehavior({
-          category: "camera",
-          section: activeSectionRef.current,
-          action: `تکمیل تحلیل هوشمند: فرم ${FACE_SHAPES[analysis.primaryShape]?.nameFa ?? analysis.primaryShape}`,
-          details: `اطمینان ${formatFaNumber(analysis.confidence)}٪ · سبک ${pref}`,
-        });
+          setAiError(displayMessage);
+          setAiFallbackNotice(hasGeometric && isOverloaded);
 
-        const record: SavedScanRecord = {
-          id: targetSession.id,
-          createdAt: new Date().toISOString(),
-          thumbnailDataUrl: targetSession.thumbnailDataUrl,
-          stylePreference: pref,
-          geometric: targetSession.geometric,
-          aiAnalysis: analysis,
-          finalShape: analysis.primaryShape,
-          finalConfidence: analysis.confidence,
-        };
-        setHistory(saveScanRecord(record));
-      } catch (err: unknown) {
-        const isTimeout = err instanceof DOMException && err.name === "AbortError";
-        const msg = isTimeout
-          ? "زمان پاسخ‌گویی سرویس تحلیل به پایان رسید. لطفاً دکمه تلاش مجدد را بزنید."
-          : err instanceof Error
-            ? err.message
-            : "خطا در تحلیل هوشمند چهره. لطفاً مجدداً تلاش کنید.";
-        setAiError(msg);
+          const usedManualRetries = options?.nextManualRetryCount ?? 0;
+          const nextCooldown =
+            usedManualRetries >= MAX_MANUAL_RETRIES
+              ? EXTENDED_COOLDOWN_SECONDS
+              : RETRY_COOLDOWN_SECONDS;
+          setRetryCooldownSec(nextCooldown);
 
-        logBehavior({
-          category: "camera",
-          section: activeSectionRef.current,
-          action: "خطا در تحلیل هوشمند تصویر",
-          details: msg,
-        });
+          logBehavior({
+            category: "camera",
+            section: activeSectionRef.current,
+            action: options?.isManualRetry
+              ? `خطا در تلاش مجدد دستی (${usedManualRetries})`
+              : "خطا در تحلیل هوشمند تصویر پس از تلاش خودکار",
+            details: displayMessage,
+          });
 
-        if (targetSession.geometric) {
-          const fallbackRecord: SavedScanRecord = {
-            id: targetSession.id,
-            createdAt: new Date().toISOString(),
-            thumbnailDataUrl: targetSession.thumbnailDataUrl,
-            stylePreference: pref,
-            geometric: targetSession.geometric,
-            aiAnalysis: null,
-            finalShape: targetSession.geometric.primaryShape,
-            finalConfidence: targetSession.geometric.confidence,
-          };
-          setHistory(saveScanRecord(fallbackRecord));
+          if (targetSession.geometric) {
+            const fallbackRecord: SavedScanRecord = {
+              id: targetSession.id,
+              createdAt: new Date().toISOString(),
+              thumbnailDataUrl: targetSession.thumbnailDataUrl,
+              stylePreference: pref,
+              geometric: targetSession.geometric,
+              aiAnalysis: null,
+              finalShape: targetSession.geometric.primaryShape,
+              finalConfidence: targetSession.geometric.confidence,
+            };
+            setHistory(saveScanRecord(fallbackRecord));
+          }
         }
       } finally {
-        window.clearTimeout(timeoutId);
-        setIsAnalyzingAi(false);
+        if (activeAnalysisIdRef.current === requestId) {
+          setIsAnalyzingAi(false);
+          setAiRetryAttempt(0);
+          retryLockRef.current = false;
+        }
       }
     },
     []
@@ -456,6 +617,10 @@ export default function App() {
           ? `تشخیص هندسی اولیه: ${FACE_SHAPES[payload.geometric.primaryShape].nameFa} (${formatFaNumber(payload.geometric.confidence)}٪)`
           : "بدون داده لندمارک هندسی",
       });
+      setManualRetryCount(0);
+      setRetryCooldownSec(0);
+      setAiFallbackNotice(false);
+      setAiRetryAttempt(0);
       setSession(nextSession);
       setActiveTab("report");
       runServerAiAnalysis(nextSession, stylePreference);
@@ -470,15 +635,34 @@ export default function App() {
       section: activeSectionRef.current,
       action: `تغییر سبک تحلیل به «${pref === "male" ? "مردانه" : pref === "female" ? "زنانه" : "عمومی"}»`,
     });
-    if (session && session.imageBase64) {
+    // Avoid hammering the API while in overload/cooldown; geometric recommendations update immediately
+    if (session && session.imageBase64 && !aiError && retryCooldownSec === 0 && !isAnalyzingAi) {
       runServerAiAnalysis(session, pref);
     }
   };
 
   const handleRetryAi = () => {
-    if (session && session.imageBase64) {
-      runServerAiAnalysis(session, stylePreference);
+    if (
+      !session ||
+      !session.imageBase64 ||
+      isAnalyzingAi ||
+      retryCooldownSec > 0 ||
+      retryLockRef.current
+    ) {
+      return;
     }
+    retryLockRef.current = true;
+    const nextCount = manualRetryCount + 1;
+    setManualRetryCount(nextCount);
+    logBehavior({
+      category: "interaction",
+      section: activeSectionRef.current,
+      action: `تلاش مجدد دستی کاربر (شماره ${formatFaNumber(nextCount)})`,
+    });
+    runServerAiAnalysis(session, stylePreference, {
+      isManualRetry: true,
+      nextManualRetryCount: nextCount,
+    });
   };
 
   const handleSelectHistoryRecord = (record: SavedScanRecord) => {
@@ -491,6 +675,13 @@ export default function App() {
       action: `مشاهده اسکن ذخیره‌شده (${FACE_SHAPES[record.finalShape].nameFa})`,
       details: `تاریخ ثبت: ${record.createdAt}`,
     });
+    activeAnalysisIdRef.current += 1;
+    abortControllerRef.current?.abort();
+    setIsAnalyzingAi(false);
+    setAiRetryAttempt(0);
+    setManualRetryCount(0);
+    setRetryCooldownSec(0);
+    setAiFallbackNotice(false);
     setStylePreference(record.stylePreference);
     setSession({
       id: record.id,
@@ -562,12 +753,12 @@ export default function App() {
       {/* Desktop Top Bar (Strict 3-zone contract) & Compact Mobile Top Bar */}
       <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-[#E5E5E0]">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
-          {/* Zone 1: Brand wordmark (5 rapid taps opens admin access cleanly without cluttering UI) */}
+          {/* Zone 1: Brand wordmark (5 rapid clicks/taps opens admin access cleanly without cluttering UI) */}
           <button
             type="button"
             data-log-ignore="true"
             onClick={handleBrandTap}
-            className="text-lg md:text-xl font-extrabold tracking-tight text-[#141513] whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-2 -mx-2 inline-flex items-center text-lg md:text-xl font-extrabold tracking-tight text-[#141513] whitespace-nowrap shrink-0 cursor-pointer select-none"
           >
             رخ‌سنج
           </button>
@@ -640,6 +831,11 @@ export default function App() {
             aiAnalysis={session?.aiAnalysis ?? null}
             isAnalyzingAi={isAnalyzingAi}
             aiError={aiError}
+            aiFallbackNotice={aiFallbackNotice}
+            aiRetryAttempt={aiRetryAttempt}
+            retryCooldownSec={retryCooldownSec}
+            manualRetryCount={manualRetryCount}
+            maxManualRetries={MAX_MANUAL_RETRIES}
             stylePreference={stylePreference}
             onChangeStyleAndReanalyze={handleChangeStyleAndReanalyze}
             onRetryAi={handleRetryAi}

@@ -18,6 +18,7 @@ import {
 import { getBeardsForFaceShape } from "../data/beardStyles";
 import { getFramesForFaceShape } from "../data/glassesStyles";
 import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
+import { getGeometricStylingFallback } from "../data/geometricStyling";
 import {
   AiFaceAnalysis,
   FaceShapeId,
@@ -35,6 +36,11 @@ interface AnalysisReportProps {
   aiAnalysis: AiFaceAnalysis | null;
   isAnalyzingAi: boolean;
   aiError: string | null;
+  aiFallbackNotice?: boolean;
+  aiRetryAttempt?: number;
+  retryCooldownSec?: number;
+  manualRetryCount?: number;
+  maxManualRetries?: number;
   stylePreference: StylePreference;
   onChangeStyleAndReanalyze: (pref: StylePreference) => void;
   onRetryAi: () => void;
@@ -196,6 +202,11 @@ export function AnalysisReport({
   aiAnalysis,
   isAnalyzingAi,
   aiError,
+  aiFallbackNotice = false,
+  aiRetryAttempt = 0,
+  retryCooldownSec = 0,
+  manualRetryCount = 0,
+  maxManualRetries = 3,
   stylePreference,
   onChangeStyleAndReanalyze,
   onRetryAi,
@@ -256,8 +267,12 @@ export function AnalysisReport({
   const metrics = geometric?.metrics ?? null;
   const fallbackBeards = getBeardsForFaceShape(finalShapeId);
   const fallbackFrames = getFramesForFaceShape(finalShapeId);
+  const fallbackStyling = getGeometricStylingFallback(finalShapeId, stylePreference);
   const aiBeardGuide = aiAnalysis?.beardGuide ?? null;
   const aiGlassesGuide = aiAnalysis?.glassesGuide ?? null;
+  const resolvedStyling = aiAnalysis?.styling ?? fallbackStyling;
+  const hasHitManualRetryLimit = manualRetryCount >= maxManualRetries;
+  const isRetryDisabled = isAnalyzingAi || retryCooldownSec > 0;
 
   const handleCopyBarberNote = async (text: string) => {
     try {
@@ -387,33 +402,59 @@ export function AnalysisReport({
                 <div className="mt-5 p-4 rounded-2xl bg-[#F4F8F6] border border-[#D4E6E0] flex items-center gap-3 text-sm text-[#0F5C4D]">
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   <span>
-                    در حال بررسی دقیق خط رویش مو، برجستگی استخوان گونه و تهیه راهنمای استایل اختصاصی...
+                    {aiRetryAttempt > 0
+                      ? `سرویس هوشمند موقتاً شلوغ است — تلاش مجدد خودکار (${formatFaNumber(aiRetryAttempt)} از ۲)...`
+                      : "در حال بررسی دقیق خط رویش مو، برجستگی استخوان گونه و تهیه راهنمای استایل اختصاصی..."}
                   </span>
                 </div>
               )}
 
-              {/* AI Error State */}
+              {/* AI Graceful Degradation / Error State with Cooldown & Retry Limit */}
               {!isAnalyzingAi && aiError && (
                 <div
                   role="alert"
-                  className="mt-5 p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#991B1B]"
+                  className={`mt-5 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm ${
+                    aiFallbackNotice
+                      ? "bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]"
+                      : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                  }`}
                 >
                   <div className="flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-semibold mb-0.5">
-                        تکمیل تحلیل هوشمند ناموفق بود
+                    <div className="space-y-1">
+                      <div className="font-semibold">
+                        {aiFallbackNotice
+                          ? "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است."
+                          : "تکمیل تحلیل هوشمند ناموفق بود"}
                       </div>
-                      <p className="text-xs leading-relaxed opacity-90">{aiError}</p>
+                      <p className="text-xs leading-relaxed opacity-90">
+                        {aiFallbackNotice
+                          ? "پیشنهادهای مدل ریش، راهنمای عینک و مو و استایل بر اساس تشخیص هندسی شما به‌طور کامل در پایین صفحه در دسترس هستند."
+                          : aiError}
+                      </p>
+                      {hasHitManualRetryLimit && (
+                        <p className="text-xs font-medium leading-relaxed pt-1 border-t border-current/15">
+                          بیش از {formatFaNumber(maxManualRetries)} بار تلاش مجدد انجام شد اما سرویس همچنان شلوغ است. لطفاً فعلاً از نتیجه دقیق هندسی استفاده کنید و چند دقیقه دیگر دوباره امتحان کنید.
+                        </p>
+                      )}
                     </div>
                   </div>
                   <button
                     type="button"
+                    disabled={isRetryDisabled}
                     onClick={onRetryAi}
-                    className="shrink-0 min-h-[44px] sm:min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#FECACA] hover:bg-[#FEE2E2] text-xs font-semibold text-[#991B1B] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className={`shrink-0 min-h-[44px] sm:min-h-[40px] px-4 py-2 rounded-xl bg-white border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-55 disabled:cursor-not-allowed ${
+                      aiFallbackNotice
+                        ? "border-[#FCD34D] text-[#92400E] hover:bg-[#FEF3C7] cursor-pointer"
+                        : "border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] cursor-pointer"
+                    }`}
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>تلاش مجدد</span>
+                    <span>
+                      {retryCooldownSec > 0
+                        ? `تلاش مجدد (${formatFaNumber(retryCooldownSec)} ثانیه)`
+                        : "تلاش مجدد"}
+                    </span>
                   </button>
                 </div>
               )}
@@ -438,8 +479,8 @@ export function AnalysisReport({
               )}
             </div>
 
-            {/* Key Traits Grid (Hairline divided) */}
-            {aiAnalysis?.keyTraits && aiAnalysis.keyTraits.length > 0 && (
+            {/* Key Traits Grid (AI traits or geometric fallback markers) */}
+            {aiAnalysis?.keyTraits && aiAnalysis.keyTraits.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 pt-5 border-t border-[#EFEFEA]">
                 {aiAnalysis.keyTraits.map((trait, idx) => (
                   <div key={idx}>
@@ -450,6 +491,22 @@ export function AnalysisReport({
                   </div>
                 ))}
               </div>
+            ) : (
+              shapeMeta.keyMarkers.length > 0 && (
+                <div className="pt-5 border-t border-[#EFEFEA]">
+                  <div className="text-xs font-semibold text-[#0F5C4D] mb-2.5">
+                    شاخص‌های کلیدی تشخیص هندسی
+                  </div>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm text-[#3F413C] leading-relaxed">
+                    {shapeMeta.keyMarkers.map((marker, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                        <span>{marker}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
             )}
           </div>
         </div>
@@ -931,90 +988,85 @@ export function AnalysisReport({
           </div>
         )}
 
-        {/* Tab Panel 3: Hair & Overall Styling Blueprint (no duplicate glasses/beard bullets) */}
+        {/* Tab Panel 3: Hair & Overall Styling Blueprint (AI or immediate geometric fallback) */}
         {recTab === "style" && (
-          <div>
-            {isAnalyzingAi ? (
-              <div className="py-12 flex flex-col items-center justify-center text-center gap-3 text-sm text-[#575854]">
-                <Loader2 className="w-6 h-6 animate-spin text-[#0F5C4D]" />
-                <span>در حال آماده‌سازی پیشنهادهای مدل مو، اکسسوری و یقه لباس...</span>
+          <div className="space-y-6">
+            <div className="text-xs font-semibold text-[#0F5C4D]">
+              {aiAnalysis?.styling
+                ? "پیشنهاد اختصاصی مدل مو، اکسسوری و یقه لباس بر اساس تحلیل ترکیبی"
+                : `پیشنهادهای مدل مو، اکسسوری و یقه لباس بر اساس تشخیص هندسی فرم ${shapeMeta.nameFa}`}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {/* Hairstyles */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
+                  <Scissors className="w-4 h-4 text-[#0F5C4D]" />
+                  <h3>مدل موی مناسب</h3>
+                </div>
+                <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
+                  {resolvedStyling.hairstylesGood.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {resolvedStyling.hairstylesAvoid.length > 0 && (
+                  <div className="pt-4 border-t border-[#EFEFEA]">
+                    <div className="text-xs font-semibold text-[#6B6D67] mb-2">
+                      مدل موهایی که کمتر توصیه می‌شوند
+                    </div>
+                    <ul className="space-y-2 text-sm text-[#575854] leading-relaxed">
+                      {resolvedStyling.hairstylesAvoid.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-            ) : aiAnalysis?.styling ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* Hairstyles */}
+
+              {/* Grooming / Makeup & Necklines */}
+              <div className="space-y-6">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                    <Scissors className="w-4 h-4 text-[#0F5C4D]" />
-                    <h3>مدل موی مناسب</h3>
+                    <Sparkles className="w-4 h-4 text-[#0F5C4D]" />
+                    <h3>
+                      {stylePreference === "female"
+                        ? "کانتورینگ، ابرو و گوشواره"
+                        : "تعادل‌بخشی بصری و جزئیات چهره"}
+                    </h3>
                   </div>
                   <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                    {aiAnalysis.styling.hairstylesGood.map((item, idx) => (
+                    {resolvedStyling.groomingOrMakeup.map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2.5">
                         <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
                         <span>{item}</span>
                       </li>
                     ))}
                   </ul>
-
-                  {aiAnalysis.styling.hairstylesAvoid.length > 0 && (
-                    <div className="pt-4 border-t border-[#EFEFEA]">
-                      <div className="text-xs font-semibold text-[#6B6D67] mb-2">
-                        مدل موهایی که کمتر توصیه می‌شوند
-                      </div>
-                      <ul className="space-y-2 text-sm text-[#575854] leading-relaxed">
-                        {aiAnalysis.styling.hairstylesAvoid.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2.5">
-                            <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                 </div>
 
-                {/* Grooming / Makeup & Necklines */}
-                <div className="space-y-6">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                      <Sparkles className="w-4 h-4 text-[#0F5C4D]" />
-                      <h3>
-                        {stylePreference === "female"
-                          ? "کانتورینگ، ابرو و گوشواره"
-                          : "تعادل‌بخشی بصری و جزئیات چهره"}
-                      </h3>
-                    </div>
-                    <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                      {aiAnalysis.styling.groomingOrMakeup.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
+                <div className="space-y-4 pt-5 border-t border-[#EFEFEA]">
+                  <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
+                    <Shirt className="w-4 h-4 text-[#0F5C4D]" />
+                    <h3>مدل یقه لباس متناسب</h3>
                   </div>
-
-                  <div className="space-y-4 pt-5 border-t border-[#EFEFEA]">
-                    <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                      <Shirt className="w-4 h-4 text-[#0F5C4D]" />
-                      <h3>مدل یقه لباس متناسب</h3>
-                    </div>
-                    <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                      {aiAnalysis.styling.necklines.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
+                    {resolvedStyling.necklines.map((item, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
-            ) : (
-              <div className="py-8 text-sm text-[#575854]">
-                برای مشاهده پیشنهادهای اختصاصی مدل مو و یقه لباس، تحلیل هوشمند را مجدداً اجرا کنید.
-              </div>
-            )}
+            </div>
           </div>
         )}
       </section>

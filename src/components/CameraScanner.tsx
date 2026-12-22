@@ -29,6 +29,7 @@ import {
 import { getImageFaceLandmarker, getVideoFaceLandmarker } from "../lib/faceLandmarkerService";
 import { formatFaNumber } from "../data/faceShapes";
 import { logBehavior } from "../lib/behaviorLogger";
+import { renderOptimizedJpeg } from "../lib/imageOptimizer";
 
 export interface CapturedFacePayload {
   capturedImageDataUrl: string;
@@ -180,47 +181,23 @@ export function CameraScanner({
         );
       }
 
-      // Render crisp portrait JPEG (max 768px dimension for fast reliable upload)
-      const maxDim = 768;
-      const scale = Math.min(1, maxDim / Math.max(vw, vh));
-      const outW = Math.round(vw * scale);
-      const outH = Math.round(vh * scale);
-
-      const captureCanvas = document.createElement("canvas");
-      captureCanvas.width = outW;
-      captureCanvas.height = outH;
-      const ctx = captureCanvas.getContext("2d");
-      if (!ctx) return;
-
-      if (isFront) {
-        ctx.translate(outW, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(video, 0, 0, outW, outH);
-      const fullDataUrl = captureCanvas.toDataURL("image/jpeg", 0.84);
-      const base64 = fullDataUrl.split(",")[1] ?? "";
-
-      // Create compact thumbnail for localStorage history
-      const thumbMax = 260;
-      const thumbScale = Math.min(1, thumbMax / Math.max(vw, vh));
-      const thumbCanvas = document.createElement("canvas");
-      thumbCanvas.width = Math.round(vw * thumbScale);
-      thumbCanvas.height = Math.round(vh * thumbScale);
-      const tCtx = thumbCanvas.getContext("2d");
-      if (tCtx) {
-        if (isFront) {
-          tCtx.translate(thumbCanvas.width, 0);
-          tCtx.scale(-1, 1);
-        }
-        tCtx.drawImage(video, 0, 0, thumbCanvas.width, thumbCanvas.height);
-      }
-      const thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.72);
+      // Render crisp portrait JPEG (max 800px, adaptive compression for fast reliable upload)
+      const optimized = renderOptimizedJpeg(video, vw, vh, {
+        maxDimension: 800,
+        initialQuality: 0.8,
+        mirrorX: isFront,
+      });
+      const thumb = renderOptimizedJpeg(video, vw, vh, {
+        maxDimension: 260,
+        initialQuality: 0.72,
+        mirrorX: isFront,
+      });
 
       stopCamera();
       onCaptureComplete({
-        capturedImageDataUrl: fullDataUrl,
-        thumbnailDataUrl: thumbDataUrl,
-        imageBase64: base64,
+        capturedImageDataUrl: optimized.dataUrl,
+        thumbnailDataUrl: thumb.dataUrl,
+        imageBase64: optimized.base64,
         mimeType: "image/jpeg",
         geometric,
       });
@@ -596,30 +573,30 @@ export function CameraScanner({
       const iw = img.naturalWidth;
       const ih = img.naturalHeight;
 
-      // Resize into clean JPEG canvas (max 768px)
-      const maxDim = 768;
-      const scale = Math.min(1, maxDim / Math.max(iw, ih));
-      const outW = Math.round(iw * scale);
-      const outH = Math.round(ih * scale);
+      // Resize & compress into clean JPEG (max 800px, adaptive quality)
+      const optimized = renderOptimizedJpeg(img, iw, ih, {
+        maxDimension: 800,
+        initialQuality: 0.8,
+      });
+      const outW = optimized.width;
+      const outH = optimized.height;
 
       const canvas = document.createElement("canvas");
       canvas.width = outW;
       canvas.height = outH;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("خطا در پردازش تصویر.");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, 0, 0, outW, outH);
 
-      const fullDataUrl = canvas.toDataURL("image/jpeg", 0.84);
-      const base64 = fullDataUrl.split(",")[1] ?? "";
-
       // Thumbnail
-      const thumbScale = Math.min(1, 260 / Math.max(iw, ih));
-      const thumbCanvas = document.createElement("canvas");
-      thumbCanvas.width = Math.round(iw * thumbScale);
-      thumbCanvas.height = Math.round(ih * thumbScale);
-      const tCtx = thumbCanvas.getContext("2d");
-      tCtx?.drawImage(img, 0, 0, thumbCanvas.width, thumbCanvas.height);
-      const thumbDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.72);
+      const thumb = renderOptimizedJpeg(img, iw, ih, {
+        maxDimension: 260,
+        initialQuality: 0.72,
+      });
 
       // Run MediaPipe Image FaceLandmarker to extract exact 478-point geometric ratios
       let geometric: GeometricAssessment | null = null;
@@ -653,9 +630,9 @@ export function CameraScanner({
       URL.revokeObjectURL(objectUrl);
 
       onCaptureComplete({
-        capturedImageDataUrl: fullDataUrl,
-        thumbnailDataUrl: thumbDataUrl,
-        imageBase64: base64,
+        capturedImageDataUrl: optimized.dataUrl,
+        thumbnailDataUrl: thumb.dataUrl,
+        imageBase64: optimized.base64,
         mimeType: "image/jpeg",
         geometric,
       });

@@ -32,30 +32,45 @@ function createGeminiClient() {
   });
 }
 
+function isTransientError(err: unknown): boolean {
+  const status =
+    typeof err === "object" && err !== null && "status" in err
+      ? Number((err as { status?: number }).status)
+      : 0;
+  const message = err instanceof Error ? err.message : String(err);
+  const isTimeout =
+    err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
+  return (
+    isTimeout ||
+    status === 503 ||
+    status === 502 ||
+    status === 504 ||
+    status === 500 ||
+    status === 429 ||
+    /503|502|504|UNAVAILABLE|high demand|overloaded|DEADLINE_EXCEEDED|fetch failed|ECONNRESET|ETIMEDOUT/i.test(
+      message
+    )
+  );
+}
+
 async function callWithFallback<T>(
   fn: (model: string, signal: AbortSignal) => Promise<T>
 ): Promise<T> {
-  const sequence = [PRIMARY_MODEL, SECONDARY_MODEL, PRIMARY_MODEL];
+  const sequence = [PRIMARY_MODEL, SECONDARY_MODEL];
   let lastError: unknown;
 
   for (let i = 0; i < sequence.length; i++) {
     const model = sequence[i];
     try {
-      const signal = AbortSignal.timeout(22_000);
+      const signal = AbortSignal.timeout(15_000);
       return await fn(model, signal);
     } catch (err: unknown) {
       lastError = err;
-      const status =
-        typeof err === "object" && err !== null && "status" in err
-          ? Number((err as { status?: number }).status)
-          : 0;
-      const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-      const isTransient =
-        isTimeout || status === 503 || status === 502 || status === 500 || status === 429;
-      if (!isTransient || i === sequence.length - 1) {
+      if (!isTransientError(err) || i === sequence.length - 1) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 400 * (i + 1)));
+      await new Promise((resolve) => setTimeout(resolve, 600 * (i + 1)));
     }
   }
   throw lastError;
@@ -522,26 +537,39 @@ async function startServer() {
       console.error("Face analysis API error:", err);
       const message = err instanceof Error ? err.message : String(err);
 
-      if (message === "MISSING_API_KEY" || message.includes("API_KEY_INVALID") || message.includes("PERMISSION_DENIED")) {
+      if (
+        message === "MISSING_API_KEY" ||
+        message.includes("API_KEY_INVALID") ||
+        message.includes("PERMISSION_DENIED")
+      ) {
         res.status(503).json({
-          error: "کلید سرویس هوش مصنوعی تنظیم یا تأیید نشده است. لطفاً در بخش Settings > Secrets کلید را بررسی کنید.",
+          error:
+            "کلید سرویس هوش مصنوعی تنظیم یا تأیید نشده است. لطفاً در بخش Settings > Secrets کلید را بررسی کنید.",
+          retryable: false,
+          code: "CONFIG",
         });
         return;
       }
       if (message.includes("RESOURCE_EXHAUSTED") || message.includes("429")) {
         res.status(429).json({
-          error: "سقف درخواست سرویس هوش مصنوعی تکمیل شده است. لطفاً کمی بعد دوباره تلاش کنید.",
+          error: "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.",
+          retryable: true,
+          code: "RATE_LIMIT",
         });
         return;
       }
-      if (message.includes("UNAVAILABLE") || message.includes("503") || message.includes("high demand")) {
+      if (isTransientError(err)) {
         res.status(503).json({
-          error: "سرور هوش مصنوعی موقتاً شلوغ است. لطفاً چند ثانیه بعد دوباره دکمه تلاش مجدد را بزنید.",
+          error: "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.",
+          retryable: true,
+          code: "OVERLOADED",
         });
         return;
       }
       res.status(500).json({
         error: "در تحلیل هوشمند تصویر خطایی رخ داد. لطفاً دوباره امتحان کنید.",
+        retryable: true,
+        code: "INTERNAL",
       });
     }
   });
