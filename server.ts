@@ -3,6 +3,7 @@ import crypto from "crypto";
 import express from "express";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 
@@ -10,21 +11,97 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const PRIMARY_MODEL = "gemini-4-hydrogen";
-const SECONDARY_MODEL = "gemini-3.5-flash-lite";
+const PRIMARY_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen",
+  "gemini-helium",
+] as const;
+const MODEL_COOLDOWN_MS = 25_000;
+const PRIMARY_TIMEOUT_MS = 9_500;
+const FALLBACK_TIMEOUT_MS = 7_500;
+const TOTAL_FALLBACK_DEADLINE_MS = 26_000;
+const modelCooldownUntil = new Map<string, number>();
+
 const MEDIAPIPE_TASK_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 let cachedLandmarkerTask: Buffer | null = null;
 
+interface AiDiagnosticEvent {
+  timestamp: string;
+  model: string;
+  ok: boolean;
+  status: number;
+  code: string;
+  elapsedMs: number;
+  message: string;
+}
+
+const MAX_AI_DIAGNOSTIC_EVENTS = 15;
+const recentAiEvents: AiDiagnosticEvent[] = [];
+
+function sanitizeSecretText(input: string): string {
+  return input
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]")
+    .replace(/(key=)[^&\s"']+/gi, "$1[REDACTED]")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .trim()
+    .slice(0, 220);
+}
+
+function recordAiDiagnostic(event: Omit<AiDiagnosticEvent, "timestamp">) {
+  recentAiEvents.unshift({
+    ...event,
+    timestamp: new Date().toISOString(),
+    message: sanitizeSecretText(event.message),
+  });
+  if (recentAiEvents.length > MAX_AI_DIAGNOSTIC_EVENTS) {
+    recentAiEvents.length = MAX_AI_DIAGNOSTIC_EVENTS;
+  }
+}
+
+function getGeminiBaseUrlInfo(): {
+  status: "unset" | "valid" | "invalid";
+  url?: string;
+} {
+  const raw = (process.env.GEMINI_BASE_URL ?? "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .trim();
+  if (!raw) return { status: "unset" };
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { status: "invalid" };
+    }
+    return { status: "valid", url: parsed.toString().replace(/\/+$/, "") };
+  } catch {
+    return { status: "invalid" };
+  }
+}
+
+function getNormalizedGeminiBaseUrl(): string | undefined {
+  const info = getGeminiBaseUrlInfo();
+  return info.status === "valid" ? info.url : undefined;
+}
+
 function createGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY ?? "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .trim();
   if (!apiKey) {
     throw new Error("MISSING_API_KEY");
+  }
+  const baseInfo = getGeminiBaseUrlInfo();
+  if (baseInfo.status === "invalid") {
+    throw new Error("INVALID_GEMINI_BASE_URL");
   }
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      ...(baseInfo.url ? { baseUrl: baseInfo.url } : {}),
       headers: {
         "User-Agent": "aistudio-build",
       },
@@ -54,53 +131,377 @@ function isTransientError(err: unknown): boolean {
   );
 }
 
+function buildModelAttemptSequence(): string[] {
+  const now = Date.now();
+  const healthy: string[] = [];
+  const cooling: string[] = [];
+
+  for (const model of FALLBACK_MODELS) {
+    const until = modelCooldownUntil.get(model) ?? 0;
+    if (until <= now) {
+      healthy.push(model);
+    } else {
+      cooling.push(model);
+    }
+  }
+
+  const ordered = [...healthy, ...cooling];
+  const first = ordered[0] ?? PRIMARY_MODEL;
+  const second = ordered[1] ?? PRIMARY_MODEL;
+  const third = ordered[2] ?? PRIMARY_MODEL;
+  // Retry the fastest model right after a quick alternate attempt to maximize recovery within deadline
+  return [first, second, PRIMARY_MODEL, third].slice(0, 4);
+}
+
 async function callWithFallback<T>(
   fn: (model: string, signal: AbortSignal) => Promise<T>
 ): Promise<T> {
-  const sequence = [PRIMARY_MODEL, SECONDARY_MODEL];
+  const sequence = buildModelAttemptSequence();
+  const deadline = Date.now() + TOTAL_FALLBACK_DEADLINE_MS;
   let lastError: unknown;
 
   for (let i = 0; i < sequence.length; i++) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 2_500) {
+      break;
+    }
     const model = sequence[i];
+    const cap = model === PRIMARY_MODEL ? PRIMARY_TIMEOUT_MS : FALLBACK_TIMEOUT_MS;
+    const attemptTimeout = Math.min(cap, remainingMs);
+    const attemptStart = Date.now();
     try {
-      const signal = AbortSignal.timeout(15_000);
-      return await fn(model, signal);
+      const signal = AbortSignal.timeout(attemptTimeout);
+      const result = await fn(model, signal);
+      modelCooldownUntil.delete(model);
+      recordAiDiagnostic({
+        model,
+        ok: true,
+        status: 200,
+        code: "OK",
+        elapsedMs: Date.now() - attemptStart,
+        message: "پاسخ موفق",
+      });
+      return result;
     } catch (err: unknown) {
       lastError = err;
-      if (!isTransientError(err) || i === sequence.length - 1) {
+      const classified = classifyGeminiError(err);
+      recordAiDiagnostic({
+        model,
+        ok: false,
+        status: classified.httpStatus,
+        code: classified.code,
+        elapsedMs: Date.now() - attemptStart,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      if (classified.code === "OVERLOADED" || classified.code === "RATE_LIMIT") {
+        modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+      }
+      if (!classified.retryable || i === sequence.length - 1) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 600 * (i + 1)));
+      const jitter = Math.floor(Math.random() * 200);
+      const delayMs = Math.min(450 + i * 350 + jitter, Math.max(0, deadline - Date.now() - 2_500));
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
     }
   }
   throw lastError;
+}
+
+function classifyGeminiError(err: unknown): {
+  httpStatus: number;
+  code: string;
+  retryable: boolean;
+  error: string;
+} {
+  const status =
+    typeof err === "object" && err !== null && "status" in err
+      ? Number((err as { status?: number }).status)
+      : 0;
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const msg = rawMessage.toLowerCase();
+
+  if (rawMessage === "INVALID_GEMINI_BASE_URL" || msg.includes("invalid url")) {
+    return {
+      httpStatus: 500,
+      code: "CONFIG",
+      retryable: false,
+      error:
+        "مقدار متغیر GEMINI_BASE_URL یک آدرس اینترنتی معتبر (شروع با https://) نیست. اگر از پروکسی استفاده نمی‌کنید این متغیر را خالی یا حذف کنید.",
+    };
+  }
+
+  if (
+    rawMessage === "MISSING_API_KEY" ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key not valid") ||
+    msg.includes("invalid api key")
+  ) {
+    return {
+      httpStatus: 503,
+      code: "CONFIG",
+      retryable: false,
+      error:
+        "کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در متغیرهای محیطی سرور تنظیم یا معتبر نیست.",
+    };
+  }
+
+  if (
+    msg.includes("user location is not supported") ||
+    msg.includes("failed_precondition") && msg.includes("location")
+  ) {
+    return {
+      httpStatus: 403,
+      code: "REGION_BLOCKED",
+      retryable: false,
+      error:
+        "موقعیت جغرافیایی سرور (IP) توسط سرویس Gemini پشتیبانی نمی‌شود. سرور باید از خارج منطقه محدود یا از طریق GEMINI_BASE_URL (پروکسی) متصل شود.",
+    };
+  }
+
+  if (status === 403 || msg.includes("permission_denied")) {
+    return {
+      httpStatus: 403,
+      code: "CONFIG",
+      retryable: false,
+      error:
+        "کلید GEMINI_API_KEY دسترسی لازم برای استفاده از این مدل را ندارد یا محدود شده است.",
+    };
+  }
+
+  if (status === 404 || msg.includes("not_found") || msg.includes("is not found for api version")) {
+    return {
+      httpStatus: 502,
+      code: "MODEL_NOT_FOUND",
+      retryable: false,
+      error:
+        "مدل هوش مصنوعی درخواست‌شده در این نسخه یا با این کلید در دسترس نیست.",
+    };
+  }
+
+  if (status === 429 || msg.includes("resource_exhausted") || msg.includes("quota")) {
+    return {
+      httpStatus: 429,
+      code: "RATE_LIMIT",
+      retryable: true,
+      error:
+        "سهمیه یا محدودیت تعداد درخواست کلید Gemini موقتاً پر شده است؛ تحلیل دقیق هندسی چهره شما آماده است.",
+    };
+  }
+
+  if (
+    /fetch failed|econnrefused|enotfound|econnreset|etimedout|certificate|tls|ssl|socket hang up/i.test(
+      rawMessage
+    )
+  ) {
+    return {
+      httpStatus: 502,
+      code: "NETWORK_ERROR",
+      retryable: true,
+      error:
+        "سرور نتوانست به سرویس Gemini متصل شود (خطای شبکه یا محدودیت خروجی سرور). در صورت نیاز متغیر GEMINI_BASE_URL را روی سرور تنظیم کنید.",
+    };
+  }
+
+  if (isTransientError(err)) {
+    return {
+      httpStatus: 503,
+      code: "OVERLOADED",
+      retryable: true,
+      error: "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.",
+    };
+  }
+
+  return {
+    httpStatus: 500,
+    code: "INTERNAL",
+    retryable: false,
+    error: `خطا در تحلیل هوشمند تصویر (${status || "API"}). جزئیات فنی در پنل ادمین ثبت شد.`,
+  };
+}
+
+function extractJsonObject(raw: string): Record<string, unknown> {
+  const trimmed = raw.trim();
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  try {
+    return JSON.parse(unfenced) as Record<string, unknown>;
+  } catch {
+    const start = unfenced.indexOf("{");
+    const end = unfenced.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(unfenced.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw new Error("INVALID_JSON_RESPONSE");
+  }
+}
+
+function sanitizeAnalysisPayload(raw: Record<string, unknown>): Record<string, unknown> {
+  const validShapeSet = new Set<string>(VALID_SHAPES);
+  const validBeardSet = new Set<string>(VALID_BEARD_KEYS);
+  const validFrameSet = new Set<string>(VALID_FRAME_KEYS);
+  const validUsageSet = new Set(["طبی", "آفتابی", "طبی و آفتابی"]);
+
+  const primaryRaw = typeof raw.primaryShape === "string" ? raw.primaryShape.toLowerCase() : "oval";
+  const primaryShape = validShapeSet.has(primaryRaw) ? primaryRaw : "oval";
+
+  const secondaryRaw = typeof raw.secondaryShape === "string" ? raw.secondaryShape.toLowerCase() : "none";
+  const secondaryShape =
+    secondaryRaw === "none" || validShapeSet.has(secondaryRaw) ? secondaryRaw : "none";
+
+  const clampPct = (v: unknown, fallback = 75) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  };
+
+  const incomingScores = Array.isArray(raw.shapeScores) ? raw.shapeScores : [];
+  const scoreMap = new Map<string, number>();
+  for (const entry of incomingScores) {
+    if (entry && typeof entry === "object") {
+      const s = String((entry as { shape?: unknown }).shape ?? "").toLowerCase();
+      if (validShapeSet.has(s)) {
+        scoreMap.set(s, clampPct((entry as { score?: unknown }).score, 30));
+      }
+    }
+  }
+  const shapeScores = VALID_SHAPES.map((shape) => ({
+    shape,
+    score: scoreMap.get(shape) ?? (shape === primaryShape ? clampPct(raw.confidence, 78) : 25),
+  }));
+
+  const rawBeard = (raw.beardGuide && typeof raw.beardGuide === "object"
+    ? raw.beardGuide
+    : {}) as Record<string, unknown>;
+  const recommendedBeards = (Array.isArray(rawBeard.recommendedBeards)
+    ? rawBeard.recommendedBeards
+    : []
+  )
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .slice(0, 4)
+    .map((item) => {
+      const key = typeof item.styleKey === "string" ? item.styleKey.trim() : "";
+      return {
+        name: String(item.name ?? "ته‌ریش مرتب"),
+        styleKey: validBeardSet.has(key) ? key : "short_boxed",
+        matchPercent: clampPct(item.matchPercent, 80),
+        whyItWorks: String(item.whyItWorks ?? ""),
+        trimSpec: String(item.trimSpec ?? ""),
+        cheekAndNeckLine: String(item.cheekAndNeckLine ?? ""),
+      };
+    });
+
+  const rawGlasses = (raw.glassesGuide && typeof raw.glassesGuide === "object"
+    ? raw.glassesGuide
+    : {}) as Record<string, unknown>;
+  const recommendedFrames = (Array.isArray(rawGlasses.recommendedFrames)
+    ? rawGlasses.recommendedFrames
+    : []
+  )
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .slice(0, 4)
+    .map((item) => {
+      const key = typeof item.frameKey === "string" ? item.frameKey.trim() : "";
+      const usage = typeof item.usageType === "string" ? item.usageType.trim() : "";
+      return {
+        name: String(item.name ?? "فریم مستطیلی کلاسیک"),
+        frameKey: validFrameSet.has(key) ? key : "rectangular",
+        matchPercent: clampPct(item.matchPercent, 80),
+        usageType: validUsageSet.has(usage) ? usage : "طبی و آفتابی",
+        whyItWorks: String(item.whyItWorks ?? ""),
+        sizeAndBridgeTip: String(item.sizeAndBridgeTip ?? ""),
+      };
+    });
+
+  const strArray = (v: unknown) =>
+    Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean) : [];
+  const rawStyling = (raw.styling && typeof raw.styling === "object"
+    ? raw.styling
+    : {}) as Record<string, unknown>;
+
+  return {
+    primaryShape,
+    secondaryShape,
+    confidence: clampPct(raw.confidence, 78),
+    shapeScores,
+    hairlineObserved: String(raw.hairlineObserved ?? ""),
+    summary: String(raw.summary ?? ""),
+    keyTraits: (Array.isArray(raw.keyTraits) ? raw.keyTraits : [])
+      .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === "object"))
+      .map((t) => ({
+        label: String(t.label ?? ""),
+        detail: String(t.detail ?? ""),
+      }))
+      .filter((t) => t.label || t.detail),
+    styling: {
+      hairstylesGood: strArray(rawStyling.hairstylesGood),
+      hairstylesAvoid: strArray(rawStyling.hairstylesAvoid),
+      glasses: strArray(rawStyling.glasses),
+      groomingOrMakeup: strArray(rawStyling.groomingOrMakeup),
+      necklines: strArray(rawStyling.necklines),
+    },
+    beardGuide: {
+      recommendedBeards,
+      avoidBeards: (Array.isArray(rawBeard.avoidBeards) ? rawBeard.avoidBeards : [])
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x) => ({ name: String(x.name ?? ""), reason: String(x.reason ?? "") })),
+      barberSummary: String(rawBeard.barberSummary ?? ""),
+    },
+    glassesGuide: {
+      recommendedFrames,
+      avoidFrames: (Array.isArray(rawGlasses.avoidFrames) ? rawGlasses.avoidFrames : [])
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x) => ({ name: String(x.name ?? ""), reason: String(x.reason ?? "") })),
+      opticianSummary: String(rawGlasses.opticianSummary ?? ""),
+    },
+    photoQualityNote: String(raw.photoQualityNote ?? ""),
+  };
 }
 
 const VALID_SHAPES = ["oval", "round", "square", "oblong", "heart", "diamond", "triangle"] as const;
 const VALID_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const VALID_PREFS = new Set(["neutral", "female", "male"]);
 const VALID_BEARD_KEYS = [
+  "clean_shaven",
+  "light_stubble",
   "heavy_stubble",
   "short_boxed",
+  "fade_boxed",
   "corporate_full",
   "ducktail",
+  "imperial_full",
+  "garibaldi",
+  "verdi",
   "balbo",
   "van_dyke",
   "full_goatee",
-  "garibaldi",
+  "petite_goatee",
   "anchor",
-  "verdi",
+  "chin_strap",
+  "chevron_mustache",
+  "mutton_chops",
 ] as const;
 const VALID_FRAME_KEYS = [
   "rectangular",
+  "half_rim_rect",
   "wayfarer",
+  "d_frame",
+  "horn_rimmed",
   "browline",
+  "club_round",
   "aviator",
+  "navigator",
   "round_classic",
-  "cat_eye",
-  "geometric_hex",
+  "panto",
   "oval_slim",
+  "cat_eye",
+  "butterfly",
+  "geometric_hex",
   "oversized_square",
+  "shield_sport",
   "rimless",
 ] as const;
 
@@ -258,13 +659,63 @@ async function startServer() {
   });
   app.use(express.json({ limit: "6mb" }));
 
-  // Serve MediaPipe WASM files locally from node_modules to avoid third-party CDN issues
+  // Serve MediaPipe WASM files locally from node_modules with cached gzip compression
+  // (reduces ~14.7 MB raw WASM down to ~4.2 MB to prevent mid-stream browser aborts)
   const wasmDir = path.resolve(__dirname, "node_modules/@mediapipe/tasks-vision/wasm");
+  const wasmCache = new Map<string, { raw: Buffer; gzip: Buffer; etag: string }>();
   if (fs.existsSync(wasmDir)) {
+    app.get("/mediapipe-wasm/:file", (req, res, next) => {
+      const safeName = path.basename(req.params.file || "");
+      if (!safeName.endsWith(".wasm")) {
+        next();
+        return;
+      }
+      const fullPath = path.join(wasmDir, safeName);
+      if (!fullPath.startsWith(wasmDir) || !fs.existsSync(fullPath)) {
+        res.status(404).end();
+        return;
+      }
+      try {
+        let entry = wasmCache.get(safeName);
+        if (!entry) {
+          const raw = fs.readFileSync(fullPath);
+          const gzip = zlib.gzipSync(raw, { level: 6 });
+          const etag = `"${crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16)}"`;
+          entry = { raw, gzip, etag };
+          wasmCache.set(safeName, entry);
+        }
+
+        res.setHeader("Content-Type", "application/wasm");
+        res.setHeader("Cache-Control", "public, max-age=604800, immutable");
+        res.setHeader("ETag", entry.etag);
+        res.setHeader("Vary", "Accept-Encoding");
+
+        if (req.headers["if-none-match"] === entry.etag) {
+          res.status(304).end();
+          return;
+        }
+
+        const acceptsGzip = /\bgzip\b/i.test(String(req.headers["accept-encoding"] ?? ""));
+        if (acceptsGzip) {
+          res.setHeader("Content-Encoding", "gzip");
+          res.setHeader("Content-Length", String(entry.gzip.length));
+          res.send(entry.gzip);
+          return;
+        }
+
+        res.setHeader("Content-Length", String(entry.raw.length));
+        res.send(entry.raw);
+      } catch (err) {
+        console.error("Failed to serve MediaPipe WASM asset:", err);
+        res.status(500).end();
+      }
+    });
+
     app.use(
       "/mediapipe-wasm",
       express.static(wasmDir, {
-        maxAge: "1d",
+        maxAge: "7d",
+        immutable: true,
         setHeaders: (res, filePath) => {
           if (filePath.endsWith(".wasm")) {
             res.setHeader("Content-Type", "application/wasm");
@@ -275,7 +726,9 @@ async function startServer() {
   }
 
   // Cached proxy for MediaPipe FaceLandmarker float16 task file
-  app.get("/api/models/face_landmarker.task", async (_req, res) => {
+  let cachedLandmarkerTaskGzip: Buffer | null = null;
+  let cachedLandmarkerTaskEtag: string | null = null;
+  app.get("/api/models/face_landmarker.task", async (req, res) => {
     try {
       if (!cachedLandmarkerTask) {
         const upstream = await fetch(MEDIAPIPE_TASK_URL);
@@ -285,9 +738,31 @@ async function startServer() {
         }
         const arrayBuffer = await upstream.arrayBuffer();
         cachedLandmarkerTask = Buffer.from(arrayBuffer);
+        cachedLandmarkerTaskGzip = zlib.gzipSync(cachedLandmarkerTask, { level: 6 });
+        cachedLandmarkerTaskEtag = `"${crypto
+          .createHash("sha256")
+          .update(cachedLandmarkerTask)
+          .digest("hex")
+          .slice(0, 16)}"`;
       }
       res.setHeader("Content-Type", "application/octet-stream");
-      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.setHeader("Cache-Control", "public, max-age=604800, immutable");
+      res.setHeader("Vary", "Accept-Encoding");
+      if (cachedLandmarkerTaskEtag) {
+        res.setHeader("ETag", cachedLandmarkerTaskEtag);
+        if (req.headers["if-none-match"] === cachedLandmarkerTaskEtag) {
+          res.status(304).end();
+          return;
+        }
+      }
+      const acceptsGzip = /\bgzip\b/i.test(String(req.headers["accept-encoding"] ?? ""));
+      if (acceptsGzip && cachedLandmarkerTaskGzip) {
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Content-Length", String(cachedLandmarkerTaskGzip.length));
+        res.send(cachedLandmarkerTaskGzip);
+        return;
+      }
+      res.setHeader("Content-Length", String(cachedLandmarkerTask.length));
       res.send(cachedLandmarkerTask);
     } catch (error) {
       console.error("Failed to fetch face_landmarker.task:", error);
@@ -352,8 +827,8 @@ async function startServer() {
 - برای هر ۷ فرم امتیاز شباهت ۰ تا ۱۰۰ بدهید به‌طوری که primaryShape بالاترین امتیاز را داشته باشد.
 - متن‌ها را کوتاه، دقیق و علمی بنویسید (بدون انگلیسی به جز شناسه‌ها).
 - بخش styling مطابق ترجیح کاربر: ${prefLabel}.
-- بخش beardGuide: دقیقاً ۳ مدل ریش برتر با اندازه اصلاح میلی‌متری و خط گونه/گردن، ۲ مدل نامناسب، و یک جمله کوتاه برای آرایشگر.
-- بخش glassesGuide: دقیقاً ۳ فریم برتر (طبی/آفتابی) با دلیل و نکته سایز عدسی/پل بینی، ۲ فریم نامناسب، و یک جمله کوتاه برای عینک‌سازی.`;
+- بخش beardGuide: دقیقاً ۳ مدل ریش برتر با styleKey معتبر از بین [${VALID_BEARD_KEYS.join(", ")}]، اندازه اصلاح میلی‌متری و خط گونه/گردن، ۲ مدل نامناسب، و یک جمله کوتاه برای آرایشگر.
+- بخش glassesGuide: دقیقاً ۳ فریم برتر (usageType یکی از «طبی»، «آفتابی»، «طبی و آفتابی») با frameKey معتبر از بین [${VALID_FRAME_KEYS.join(", ")}]، دلیل و نکته سایز عدسی/پل بینی، ۲ فریم نامناسب، و یک جمله کوتاه برای عینک‌سازی.`;
 
       const response = await callWithFallback((model, abortSignal) =>
         ai.models.generateContent({
@@ -375,7 +850,8 @@ async function startServer() {
             abortSignal,
             systemInstruction,
             thinkingConfig: {
-              thinkingLevel: model === SECONDARY_MODEL ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+              thinkingLevel:
+                model === "gemini-4-hydrogen" ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
             },
             responseMimeType: "application/json",
             responseSchema: {
@@ -389,7 +865,7 @@ async function startServer() {
                   items: {
                     type: Type.OBJECT,
                     properties: {
-                      shape: { type: Type.STRING, enum: [...VALID_SHAPES] },
+                      shape: { type: Type.STRING },
                       score: { type: Type.INTEGER },
                     },
                     required: ["shape", "score"],
@@ -434,7 +910,7 @@ async function startServer() {
                         type: Type.OBJECT,
                         properties: {
                           name: { type: Type.STRING },
-                          styleKey: { type: Type.STRING, enum: [...VALID_BEARD_KEYS] },
+                          styleKey: { type: Type.STRING },
                           matchPercent: { type: Type.INTEGER },
                           whyItWorks: { type: Type.STRING },
                           trimSpec: { type: Type.STRING },
@@ -474,9 +950,9 @@ async function startServer() {
                         type: Type.OBJECT,
                         properties: {
                           name: { type: Type.STRING },
-                          frameKey: { type: Type.STRING, enum: [...VALID_FRAME_KEYS] },
+                          frameKey: { type: Type.STRING },
                           matchPercent: { type: Type.INTEGER },
-                          usageType: { type: Type.STRING, enum: ["طبی", "آفتابی", "طبی و آفتابی"] },
+                          usageType: { type: Type.STRING },
                           whyItWorks: { type: Type.STRING },
                           sizeAndBridgeTip: { type: Type.STRING },
                         },
@@ -531,47 +1007,33 @@ async function startServer() {
         return;
       }
 
-      const parsed = JSON.parse(rawText);
+      const parsed = sanitizeAnalysisPayload(extractJsonObject(rawText));
       res.json({ analysis: parsed });
     } catch (err: unknown) {
-      console.error("Face analysis API error:", err);
-      const message = err instanceof Error ? err.message : String(err);
-
-      if (
-        message === "MISSING_API_KEY" ||
-        message.includes("API_KEY_INVALID") ||
-        message.includes("PERMISSION_DENIED")
-      ) {
-        res.status(503).json({
-          error:
-            "کلید سرویس هوش مصنوعی تنظیم یا تأیید نشده است. لطفاً در بخش Settings > Secrets کلید را بررسی کنید.",
-          retryable: false,
-          code: "CONFIG",
-        });
-        return;
-      }
-      if (message.includes("RESOURCE_EXHAUSTED") || message.includes("429")) {
-        res.status(429).json({
-          error: "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.",
-          retryable: true,
-          code: "RATE_LIMIT",
-        });
-        return;
-      }
-      if (isTransientError(err)) {
-        res.status(503).json({
-          error: "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.",
-          retryable: true,
-          code: "OVERLOADED",
-        });
-        return;
-      }
-      res.status(500).json({
-        error: "در تحلیل هوشمند تصویر خطایی رخ داد. لطفاً دوباره امتحان کنید.",
-        retryable: true,
-        code: "INTERNAL",
+      const classified = classifyGeminiError(err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      console.error(
+        `Face analysis API error [${classified.code}/${classified.httpStatus}]:`,
+        sanitizeSecretText(rawMsg)
+      );
+      res.status(classified.httpStatus).json({
+        error: classified.error,
+        retryable: classified.retryable,
+        code: classified.code,
       });
     }
+  });
+
+  // Public non-secret health check for deployments
+  app.get("/api/health", (_req, res) => {
+    const baseInfo = getGeminiBaseUrlInfo();
+    res.json({
+      ok: true,
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      customBaseUrl: baseInfo.status === "valid",
+      customBaseUrlStatus: baseInfo.status,
+      primaryModel: PRIMARY_MODEL,
+    });
   });
 
   // Public ingestion endpoint for client user-behavior telemetry (write-only; reading is strictly admin-only)
@@ -726,6 +1188,13 @@ async function startServer() {
       logs: serverBehaviorLogs,
       total: serverBehaviorLogs.length,
       mobileInstallCount: installedPwaDevices.size,
+      aiStatus: {
+        configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        customBaseUrl: Boolean(getNormalizedGeminiBaseUrl()),
+        primaryModel: PRIMARY_MODEL,
+        fallbackModels: [...FALLBACK_MODELS],
+        recentEvents: recentAiEvents,
+      },
     });
   });
 

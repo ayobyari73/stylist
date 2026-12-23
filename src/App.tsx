@@ -18,6 +18,7 @@ import { CameraScanner, CapturedFacePayload } from "./components/CameraScanner";
 import { AnalysisReport } from "./components/AnalysisReport";
 import { BeardAdvisor } from "./components/BeardAdvisor";
 import { GlassesAdvisor } from "./components/GlassesAdvisor";
+import { HairStyleAdvisor } from "./components/HairStyleAdvisor";
 import { ShapeAtlas } from "./components/ShapeAtlas";
 import { ScanHistory } from "./components/ScanHistory";
 import { BehaviorConsole } from "./components/BehaviorConsole";
@@ -41,6 +42,7 @@ import { FACE_SHAPES, formatFaNumber } from "./data/faceShapes";
 type VisitorTab = "scan" | "report" | "glasses" | "beards" | "library";
 type ActiveTab = VisitorTab | "console";
 type LibrarySubTab = "atlas" | "history";
+type GroomingSubTab = "beard" | "hair";
 
 const VISITOR_SECTION_LABELS: Record<VisitorTab, string> = {
   scan: "اسکن دوربین",
@@ -78,6 +80,7 @@ const OVERLOADED_FALLBACK_MESSAGE =
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("scan");
   const [librarySubTab, setLibrarySubTab] = useState<LibrarySubTab>("atlas");
+  const [groomingSubTab, setGroomingSubTab] = useState<GroomingSubTab>("beard");
   const [stylePreference, setStylePreference] = useState<StylePreference>("male");
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
@@ -511,14 +514,22 @@ export default function App() {
               return;
             }
 
+            const errorCode = typeof data?.code === "string" ? data.code : "";
             const explicitNonRetryable = data?.retryable === false;
-            const retryable = !explicitNonRetryable && isTransientStatus(response.status);
-            isOverloaded = retryable;
+            const retryable =
+              !explicitNonRetryable &&
+              (errorCode === "OVERLOADED" ||
+                errorCode === "RATE_LIMIT" ||
+                errorCode === "NETWORK_ERROR" ||
+                (!errorCode && isTransientStatus(response.status)));
+            isOverloaded =
+              errorCode === "OVERLOADED" ||
+              (!errorCode && response.status === 503);
 
             const fallbackByStatus =
               response.status === 413
                 ? "حجم تصویر بسیار زیاد است. لطفاً تصویر دیگری انتخاب کنید."
-                : isTransientStatus(response.status)
+                : response.status === 503
                   ? OVERLOADED_FALLBACK_MESSAGE
                   : `خطا در برقراری ارتباط با سرویس تحلیل هوشمند (کد ${response.status}).`;
 
@@ -533,10 +544,10 @@ export default function App() {
           } catch (err: unknown) {
             if (activeAnalysisIdRef.current !== requestId) return;
             const isTimeout = err instanceof DOMException && err.name === "AbortError";
-            isOverloaded = true;
+            isOverloaded = isTimeout;
             finalMessage = isTimeout
               ? OVERLOADED_FALLBACK_MESSAGE
-              : "ارتباط با سرویس تحلیل هوشمند موقتاً برقرار نشد؛ اما تحلیل دقیق هندسی چهره شما آماده است.";
+              : "ارتباط با سرور تحلیل هوشمند برقرار نشد. لطفاً اتصال اینترنت و وضعیت سرور را بررسی کنید.";
 
             if (attempt === AUTO_RETRY_DELAYS_MS.length) {
               break;
@@ -736,7 +747,7 @@ export default function App() {
     { id: "scan", label: "اسکن دوربین", mobileLabel: "دوربین", icon: Camera },
     { id: "report", label: "نتیجه تحلیل", mobileLabel: "نتیجه", icon: FileBarChart2 },
     { id: "glasses", label: "راهنمای عینک", mobileLabel: "عینک", icon: Glasses },
-    { id: "beards", label: "مدل‌های ریش", mobileLabel: "ریش", icon: Scissors },
+    { id: "beards", label: "ریش و مو", mobileLabel: "ریش و مو", icon: Scissors },
     { id: "library", label: "اطلس و تاریخچه", mobileLabel: "اطلس", icon: BookOpen },
   ];
 
@@ -840,8 +851,15 @@ export default function App() {
             onChangeStyleAndReanalyze={handleChangeStyleAndReanalyze}
             onRetryAi={handleRetryAi}
             onStartNewScan={() => setActiveTab("scan")}
-            onOpenBeardAdvisor={() => setActiveTab("beards")}
+            onOpenBeardAdvisor={() => {
+              setGroomingSubTab("beard");
+              setActiveTab("beards");
+            }}
             onOpenGlassesAdvisor={() => setActiveTab("glasses")}
+            onOpenHairAdvisor={() => {
+              setGroomingSubTab("hair");
+              setActiveTab("beards");
+            }}
           />
         )}
 
@@ -849,16 +867,77 @@ export default function App() {
           <GlassesAdvisor
             detectedShape={latestShape}
             aiGlassesGuide={latestAiGlassesGuide}
+            userImageDataUrl={session?.imageDataUrl ?? null}
+            userKeypoints={session?.geometric?.keypoints ?? null}
             onStartScan={() => setActiveTab("scan")}
           />
         )}
 
         {activeTab === "beards" && (
-          <BeardAdvisor
-            detectedShape={latestShape}
-            aiBeardGuide={latestAiBeardGuide}
-            onStartScan={() => setActiveTab("scan")}
-          />
+          <div className="space-y-6">
+            <div className="flex items-center justify-between gap-4">
+              <div
+                role="tablist"
+                aria-label="بخش مدل‌های ریش و مو"
+                className="inline-grid grid-cols-2 gap-1 p-1 bg-[#E9E9E4] rounded-xl"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={groomingSubTab === "beard"}
+                  onClick={() => {
+                    setGroomingSubTab("beard");
+                    logBehavior({
+                      category: "navigation",
+                      section: ALL_SECTION_LABELS.beards,
+                      action: "تغییر زیرتب به مدل‌های ریش",
+                    });
+                  }}
+                  className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    groomingSubTab === "beard"
+                      ? "bg-white text-[#141513] shadow-xs"
+                      : "text-[#575854] hover:text-[#141513]"
+                  }`}
+                >
+                  مدل‌های ریش (۱۸)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={groomingSubTab === "hair"}
+                  onClick={() => {
+                    setGroomingSubTab("hair");
+                    logBehavior({
+                      category: "navigation",
+                      section: ALL_SECTION_LABELS.beards,
+                      action: "تغییر زیرتب به مدل‌های مو",
+                    });
+                  }}
+                  className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    groomingSubTab === "hair"
+                      ? "bg-white text-[#141513] shadow-xs"
+                      : "text-[#575854] hover:text-[#141513]"
+                  }`}
+                >
+                  مدل‌های مو (۱۸)
+                </button>
+              </div>
+            </div>
+
+            {groomingSubTab === "beard" ? (
+              <BeardAdvisor
+                detectedShape={latestShape}
+                aiBeardGuide={latestAiBeardGuide}
+                onStartScan={() => setActiveTab("scan")}
+              />
+            ) : (
+              <HairStyleAdvisor
+                detectedShape={latestShape}
+                stylePreference={stylePreference}
+                onStartScan={() => setActiveTab("scan")}
+              />
+            )}
+          </div>
         )}
 
         {activeTab === "library" && (

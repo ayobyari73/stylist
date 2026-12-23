@@ -1,12 +1,23 @@
-import { useEffect, useState } from "react";
-import { Camera, Check, Copy, Scissors, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Camera,
+  Check,
+  Copy,
+  Info,
+  Scale,
+  Scissors,
+  Search,
+  X,
+} from "lucide-react";
 import {
   BEARD_STYLES,
+  BeardDensityNeeded,
   BeardLengthCategory,
-  getBeardsForFaceShape,
+  BeardStyleCatalogItem,
+  getBeardMatchScore,
 } from "../data/beardStyles";
 import { FACE_SHAPES, FACE_SHAPE_ORDER, formatFaNumber } from "../data/faceShapes";
-import { AiBeardGuide, FaceShapeId } from "../types/face";
+import { AiBeardGuide, BeardStyleKey, FaceShapeId } from "../types/face";
 import { BeardDiagram } from "./BeardDiagram";
 
 interface BeardAdvisorProps {
@@ -15,6 +26,15 @@ interface BeardAdvisorProps {
   onStartScan: () => void;
 }
 
+type SortMode = "match" | "easy" | "length";
+
+const LENGTH_ORDER: Record<BeardLengthCategory, number> = {
+  clean: 0,
+  short: 1,
+  medium: 2,
+  long: 3,
+};
+
 export function BeardAdvisor({
   detectedShape,
   aiBeardGuide,
@@ -22,7 +42,13 @@ export function BeardAdvisor({
 }: BeardAdvisorProps) {
   const [selectedShape, setSelectedShape] = useState<FaceShapeId>(detectedShape ?? "oval");
   const [lengthFilter, setLengthFilter] = useState<"all" | BeardLengthCategory>("all");
+  const [densityFilter, setDensityFilter] = useState<"all" | BeardDensityNeeded>("all");
+  const [sortMode, setSortMode] = useState<SortMode>("match");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showOnlyRecommended, setShowOnlyRecommended] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [compareKeys, setCompareKeys] = useState<BeardStyleKey[]>([]);
+  const [detailItem, setDetailItem] = useState<BeardStyleCatalogItem | null>(null);
 
   useEffect(() => {
     if (detectedShape) {
@@ -31,14 +57,51 @@ export function BeardAdvisor({
   }, [detectedShape]);
 
   const shapeMeta = FACE_SHAPES[selectedShape];
-  const { recommended, avoid } = getBeardsForFaceShape(selectedShape);
-
-  const filteredRecommended =
-    lengthFilter === "all"
-      ? recommended
-      : recommended.filter((b) => b.lengthCategory === lengthFilter);
-
   const showAiPersonal = Boolean(aiBeardGuide && detectedShape === selectedShape);
+
+  const filteredList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return BEARD_STYLES.filter((item) => {
+      if (showOnlyRecommended && item.avoidFor.includes(selectedShape)) return false;
+      if (lengthFilter !== "all" && item.lengthCategory !== lengthFilter) return false;
+      if (densityFilter !== "all" && item.densityNeeded !== densityFilter) return false;
+      if (q) {
+        const hay = `${item.nameFa} ${item.englishName} ${item.styleVibeFa} ${item.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      if (sortMode === "easy") {
+        if (a.maintenanceScore !== b.maintenanceScore) return a.maintenanceScore - b.maintenanceScore;
+        return getBeardMatchScore(b, selectedShape) - getBeardMatchScore(a, selectedShape);
+      }
+      if (sortMode === "length") {
+        return LENGTH_ORDER[a.lengthCategory] - LENGTH_ORDER[b.lengthCategory];
+      }
+      return getBeardMatchScore(b, selectedShape) - getBeardMatchScore(a, selectedShape);
+    });
+  }, [selectedShape, lengthFilter, densityFilter, searchQuery, showOnlyRecommended, sortMode]);
+
+  const avoidList = useMemo(
+    () => BEARD_STYLES.filter((item) => item.avoidFor.includes(selectedShape)),
+    [selectedShape]
+  );
+
+  const compareItems = useMemo(
+    () =>
+      compareKeys
+        .map((k) => BEARD_STYLES.find((b) => b.key === k))
+        .filter((x): x is BeardStyleCatalogItem => Boolean(x)),
+    [compareKeys]
+  );
+
+  const toggleCompare = (key: BeardStyleKey) => {
+    setCompareKeys((prev) => {
+      if (prev.includes(key)) return prev.filter((k) => k !== key);
+      if (prev.length >= 3) return [...prev.slice(1), key];
+      return [...prev, key];
+    });
+  };
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -46,20 +109,31 @@ export function BeardAdvisor({
       setCopiedId(id);
       setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
     } catch {
-      // Clipboard blocked in some embedded contexts; ignore gracefully
+      // Ignore clipboard failures gracefully
     }
   };
 
+  const buildCopyText = (beard: BeardStyleCatalogItem) =>
+    `مدل ${beard.nameFa} (${beard.englishName}) برای فرم صورت ${shapeMeta.nameFa}: گونه‌ها ${beard.cheeksMm}، چانه ${beard.chinMm}. سبیل: ${beard.mustacheRule}. خط گونه: ${beard.cheekLineRule}. خط گردن: ${beard.neckLineRule}.`;
+
+  const resetFilters = () => {
+    setLengthFilter("all");
+    setDensityFilter("all");
+    setSearchQuery("");
+    setSortMode("match");
+    setShowOnlyRecommended(true);
+  };
+
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#141513] tracking-tight">
-            پیشنهاد تخصصی مدل ریش
+            انتخاب تخصصی مدل ریش و سبیل
           </h1>
           <p className="text-sm text-[#575854] mt-1.5">
-            انتخاب بهترین فرم ریش، طول میلی‌متری گونه‌ها و چانه، و خط گردن دقیق بر اساس هندسه صورت
+            {formatFaNumber(BEARD_STYLES.length)} الگوی کامل از تراشیده تا بلند همراه با فیلتر تراکم ریش، مقایسه کنارهم و راهنمای دقیق آرایشگر
           </p>
         </div>
 
@@ -67,7 +141,7 @@ export function BeardAdvisor({
           <button
             type="button"
             onClick={onStartScan}
-            className="self-start sm:self-auto min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="self-start sm:self-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Camera className="w-4 h-4" />
             <span>تشخیص فرم صورت من با دوربین</span>
@@ -116,7 +190,7 @@ export function BeardAdvisor({
         </div>
       </section>
 
-      {/* Personalized AI Beard Prescription Banner when viewing user's scanned shape */}
+      {/* Personalized AI Beard Prescription Banner */}
       {showAiPersonal && aiBeardGuide && (
         <section className="bg-white rounded-3xl border border-[#0F5C4D]/30 p-5 sm:p-7 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EFEFEA]">
@@ -195,63 +269,230 @@ export function BeardAdvisor({
         </section>
       )}
 
-      {/* Curated Anthropometric Beard Catalog for Selected Shape */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#EFEFEA]">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#141513]">
-              مدل‌های ریش سازگار با فرم صورت {shapeMeta.nameFa}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#575854] mt-1">
-              فیلتر بر اساس بلندی دلخواه ریش همراه با اندازه دقیق اصلاح به میلی‌متر
-            </p>
+      {/* Comparison Tray */}
+      {compareItems.length > 0 && (
+        <section className="bg-white rounded-3xl border border-[#0F5C4D]/35 p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#141513]">
+              <Scale className="w-4 h-4 text-[#0F5C4D]" />
+              <span>مقایسه کنارهم ({formatFaNumber(compareItems.length)} از ۳)</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCompareKeys([])}
+              className="min-h-[40px] px-2 text-xs font-semibold text-[#575854] hover:text-[#141513] cursor-pointer"
+            >
+              پاک‌سازی مقایسه
+            </button>
           </div>
 
-          {/* Length filter segmented control */}
-          <div
-            role="radiogroup"
-            aria-label="فیلتر بلندی ریش"
-            className="grid grid-cols-4 gap-1 p-1 bg-[#F2F2EE] rounded-xl shrink-0"
-          >
-            {(
-              [
-                { id: "all", label: "همه" },
-                { id: "short", label: "کوتاه" },
-                { id: "medium", label: "متوسط" },
-                { id: "long", label: "بلند" },
-              ] as const
-            ).map((opt) => {
-              const active = lengthFilter === opt.id;
-              return (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs sm:text-sm min-w-[540px]">
+              <thead>
+                <tr className="border-b border-[#EFEFEA] text-[#6B6D67]">
+                  <th className="py-2 pl-4 font-medium w-28">شاخص</th>
+                  {compareItems.map((item) => (
+                    <th key={item.key} className="py-2 px-3 font-bold text-[#141513]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{item.nameFa}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(item.key)}
+                          aria-label={`حذف ${item.nameFa}`}
+                          className="p-1 text-[#8E9189] hover:text-[#991B1B] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFEFEA] text-[#2D2F2B]">
+                <tr>
+                  <td className="py-2.5 pl-4 text-[#6B6D67]">پیش‌نمایش</td>
+                  {compareItems.map((item) => (
+                    <td key={item.key} className="py-2.5 px-3">
+                      <BeardDiagram styleKey={item.key} active={item.bestFor.includes(selectedShape)} className="w-12 h-18" />
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-2.5 pl-4 text-[#6B6D67]">تطابق با {shapeMeta.nameFa}</td>
+                  {compareItems.map((item) => (
+                    <td key={item.key} className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#0F5C4D]">
+                      {formatFaNumber(getBeardMatchScore(item, selectedShape))}٪
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-2.5 pl-4 text-[#6B6D67]">طول گونه / چانه</td>
+                  {compareItems.map((item) => (
+                    <td key={item.key} className="py-2.5 px-3">
+                      {item.cheeksMm} / {item.chinMm}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-2.5 pl-4 text-[#6B6D67]">تراکم لازم</td>
+                  {compareItems.map((item) => (
+                    <td key={item.key} className="py-2.5 px-3">{item.densityLabelFa}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-2.5 pl-4 text-[#6B6D67]">نگهداری / زمان رشد</td>
+                  {compareItems.map((item) => (
+                    <td key={item.key} className="py-2.5 px-3">
+                      {item.maintenanceLevel} · {item.growthTimeFa}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Full Filterable Beard Catalog */}
+      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7 space-y-6">
+        <div className="space-y-4 pb-5 border-b border-[#EFEFEA]">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-[#141513]">
+                کاتالوگ کامل مدل‌های ریش برای صورت {shapeMeta.nameFa}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#575854] mt-1 tabular-nums">
+                نمایش {formatFaNumber(filteredList.length)} مدل از {formatFaNumber(BEARD_STYLES.length)} الگوی استاندارد
+              </p>
+            </div>
+
+            <div className="relative w-full md:w-64">
+              <Search className="w-4 h-4 text-[#8E9189] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="جستجوی نام مدل یا سبک..."
+                className="w-full min-h-[42px] pr-9 pl-3 rounded-xl bg-[#F7F7F5] border border-[#E5E5E0] text-sm text-[#141513] placeholder:text-[#8E9189] focus:outline-none focus:border-[#0F5C4D]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3 flex-wrap">
+            {/* Length filter */}
+            <div
+              role="radiogroup"
+              aria-label="فیلتر بلندی ریش"
+              className="grid grid-cols-5 gap-1 p-1 bg-[#F2F2EE] rounded-xl"
+            >
+              {(
+                [
+                  { id: "all", label: "همه" },
+                  { id: "clean", label: "تراشیده" },
+                  { id: "short", label: "کوتاه" },
+                  { id: "medium", label: "متوسط" },
+                  { id: "long", label: "بلند" },
+                ] as const
+              ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   role="radio"
-                  aria-checked={active}
+                  aria-checked={lengthFilter === opt.id}
                   onClick={() => setLengthFilter(opt.id)}
-                  className={`min-h-[44px] sm:min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    active
+                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    lengthFilter === opt.id
                       ? "bg-white text-[#141513] shadow-xs"
                       : "text-[#575854] hover:text-[#141513]"
                   }`}
                 >
                   {opt.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            {/* Density filter */}
+            <div
+              role="radiogroup"
+              aria-label="فیلتر تراکم ریش"
+              className="grid grid-cols-4 gap-1 p-1 bg-[#F2F2EE] rounded-xl"
+            >
+              {(
+                [
+                  { id: "all", label: "هر تراکمی" },
+                  { id: "low", label: "کم‌پشت" },
+                  { id: "medium", label: "متوسط" },
+                  { id: "high", label: "پرپشت" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={densityFilter === opt.id}
+                  onClick={() => setDensityFilter(opt.id)}
+                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    densityFilter === opt.id
+                      ? "bg-white text-[#141513] shadow-xs"
+                      : "text-[#575854] hover:text-[#141513]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Sort & compatibility toggle */}
+            <div className="flex flex-wrap items-center gap-2 lg:mr-auto">
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                aria-label="مرتب‌سازی مدل‌ها"
+                className="min-h-[40px] px-3 rounded-xl bg-[#F2F2EE] border border-transparent text-xs font-medium text-[#2D2F2B] cursor-pointer focus:outline-none focus:border-[#0F5C4D]"
+              >
+                <option value="match">مرتب‌سازی: بیشترین تطابق</option>
+                <option value="easy">مرتب‌سازی: نگهداری آسان‌تر</option>
+                <option value="length">مرتب‌سازی: از کوتاه به بلند</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setShowOnlyRecommended((v) => !v)}
+                className={`min-h-[40px] px-3 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  showOnlyRecommended
+                    ? "bg-[#F2F2EE] text-[#2D2F2B] hover:bg-[#E7E7E1]"
+                    : "bg-[#0F5C4D] text-white"
+                }`}
+              >
+                {showOnlyRecommended ? "نمایش همه حتی نامناسب‌ها" : "فقط مدل‌های سازگار"}
+              </button>
+            </div>
           </div>
         </div>
 
-        {filteredRecommended.length === 0 ? (
-          <div className="py-8 text-center text-sm text-[#575854]">
-            برای فرم صورت {shapeMeta.nameFa} در این بازه بلندی، مدل اصلی توصیه نشده است. فیلتر «همه» را انتخاب کنید تا بهترین گزینه‌ها نمایش داده شود.
+        {filteredList.length === 0 ? (
+          <div className="py-10 text-center space-y-3">
+            <p className="text-sm text-[#575854]">
+              مدلی با این ترکیب فیلتر پیدا نشد.
+            </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="min-h-[40px] px-4 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-xs font-semibold text-[#141513] cursor-pointer"
+            >
+              بازنشانی فیلترها
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-7">
-            {filteredRecommended.map((beard) => {
+            {filteredList.map((beard) => {
+              const score = getBeardMatchScore(beard, selectedShape);
               const isTopPick = beard.bestFor.includes(selectedShape);
-              const benefitText = beard.shapeBenefit[selectedShape] || beard.description;
-              const barberCopyText = `مدل ${beard.nameFa} برای فرم صورت ${shapeMeta.nameFa}: گونه‌ها ${beard.cheeksMm}، چانه ${beard.chinMm}. ${beard.cheekLineRule}. خط گردن: ${beard.neckLineRule}.`;
+              const isAvoid = beard.avoidFor.includes(selectedShape);
+              const isCompared = compareKeys.includes(beard.key);
+              const benefitText = isAvoid
+                ? beard.avoidReason?.[selectedShape] || "تناسب هندسی کمتری با این فرم صورت دارد."
+                : beard.shapeBenefit[selectedShape] || beard.description;
 
               return (
                 <article
@@ -268,21 +509,42 @@ export function BeardAdvisor({
 
                   <div className="min-w-0 flex-1 space-y-2.5">
                     <div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#575854] mb-1">
-                        <span className={isTopPick ? "font-semibold text-[#0F5C4D]" : ""}>
-                          {isTopPick ? "پیشنهاد اول" : "گزینه مناسب"}
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#575854]">
+                          <span
+                            className={
+                              isAvoid
+                                ? "font-semibold text-[#991B1B]"
+                                : isTopPick
+                                  ? "font-semibold text-[#0F5C4D]"
+                                  : ""
+                            }
+                          >
+                            {isAvoid ? "کمتر مناسب" : isTopPick ? "پیشنهاد اول" : "گزینه مناسب"}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{beard.lengthLabelFa}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{beard.maintenanceLevel}</span>
+                        </div>
+                        <span
+                          className={`text-xs font-mono tabular-nums font-bold shrink-0 ${
+                            isAvoid ? "text-[#991B1B]" : "text-[#0F5C4D]"
+                          }`}
+                        >
+                          {formatFaNumber(score)}٪
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{beard.lengthLabelFa}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{beard.maintenanceLevel}</span>
                       </div>
+
                       <h3 className="text-base font-bold text-[#141513]">{beard.nameFa}</h3>
+                      <div className="text-xs text-[#6B6D67] mt-0.5">
+                        {beard.densityLabelFa} · رشد حدود {beard.growthTimeFa} · {beard.styleVibeFa}
+                      </div>
                     </div>
 
                     <p className="text-sm text-[#3F413C] leading-relaxed">{benefitText}</p>
 
-                    <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                    <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="p-2.5 rounded-xl bg-[#F7F7F5]">
                         <div className="text-[#6B6D67] mb-0.5">طول گونه‌ها</div>
                         <div className="font-semibold text-[#141513]">{beard.cheeksMm}</div>
@@ -293,34 +555,43 @@ export function BeardAdvisor({
                       </div>
                     </div>
 
-                    <div className="text-xs text-[#575854] space-y-1 leading-relaxed">
-                      <div>
-                        <span className="font-semibold text-[#2D2F2B]">خط گونه: </span>
-                        {beard.cheekLineRule}
-                      </div>
-                      <div>
-                        <span className="font-semibold text-[#2D2F2B]">خط گردن: </span>
-                        {beard.neckLineRule}
-                      </div>
-                    </div>
-
-                    <div className="pt-1">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
                       <button
                         type="button"
-                        onClick={() => handleCopy(beard.key, barberCopyText)}
-                        className="min-h-[40px] py-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
+                        onClick={() => setDetailItem(beard)}
+                        className="min-h-[40px] py-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#141513] hover:text-[#0F5C4D] cursor-pointer whitespace-nowrap"
+                      >
+                        <Info className="w-3.5 h-3.5" />
+                        <span>جزئیات کامل</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(beard.key, buildCopyText(beard))}
+                        className="min-h-[40px] py-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
                       >
                         {copiedId === beard.key ? (
                           <>
                             <Check className="w-3.5 h-3.5" />
-                            <span>مشخصات اصلاح کپی شد</span>
+                            <span>کپی شد</span>
                           </>
                         ) : (
                           <>
                             <Scissors className="w-3.5 h-3.5" />
-                            <span>کپی مشخصات برای آرایشگر</span>
+                            <span>کپی برای آرایشگر</span>
                           </>
                         )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleCompare(beard.key)}
+                        className={`min-h-[40px] py-1 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap ${
+                          isCompared ? "text-[#0F5C4D] font-semibold" : "text-[#575854] hover:text-[#141513]"
+                        }`}
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        <span>{isCompared ? "در مقایسه" : "مقایسه"}</span>
                       </button>
                     </div>
                   </div>
@@ -330,14 +601,14 @@ export function BeardAdvisor({
           </div>
         )}
 
-        {/* Styles to avoid for this face shape */}
-        {avoid.length > 0 && (
-          <div className="pt-4 border-t border-[#EFEFEA]">
+        {/* Avoid Summary */}
+        {showOnlyRecommended && avoidList.length > 0 && (
+          <div className="pt-5 border-t border-[#EFEFEA]">
             <h3 className="text-sm font-bold text-[#141513] mb-3">
               مدل‌هایی که برای صورت {shapeMeta.nameFa} کمتر توصیه می‌شوند
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {avoid.map((item) => (
+              {avoidList.map((item) => (
                 <div key={item.key} className="flex items-start gap-2.5 text-sm text-[#575854]">
                   <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
                   <div>
@@ -352,12 +623,114 @@ export function BeardAdvisor({
             </div>
           </div>
         )}
-
-        {/* Reference count footer note */}
-        <div className="pt-3 border-t border-[#EFEFEA] text-xs text-[#6B6D67]">
-          مجموعه مرجع شامل {formatFaNumber(BEARD_STYLES.length)} الگوی استاندارد طراحی ریش بر اساس نسبت طول به عرض صورت و زاویه استخوان فک.
-        </div>
       </section>
+
+      {/* Detail Sheet Modal */}
+      {detailItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="beard-detail-title"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setDetailItem(null)}
+        >
+          <div
+            className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-4">
+                <div className="p-2.5 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0">
+                  <BeardDiagram
+                    styleKey={detailItem.key}
+                    active={detailItem.bestFor.includes(selectedShape)}
+                    className="w-16 h-24"
+                  />
+                </div>
+                <div>
+                  <div className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D]">
+                    تطابق {formatFaNumber(getBeardMatchScore(detailItem, selectedShape))}٪ با فرم {shapeMeta.nameFa}
+                  </div>
+                  <h2 id="beard-detail-title" className="text-lg font-bold text-[#141513] mt-0.5">
+                    {detailItem.nameFa}
+                  </h2>
+                  <div className="text-xs text-[#6B6D67] mt-0.5">
+                    {detailItem.englishName} · {detailItem.styleVibeFa}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailItem(null)}
+                aria-label="بستن"
+                className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-[#F2F2EE] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5 text-[#575854]" />
+              </button>
+            </div>
+
+            <p className="text-sm text-[#3F413C] leading-relaxed">{detailItem.description}</p>
+
+            <div className="space-y-3 text-sm border-t border-[#EFEFEA] pt-4">
+              <div>
+                <span className="font-semibold text-[#141513]">طول گونه‌ها: </span>
+                <span className="text-[#3F413C]">{detailItem.cheeksMm}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-[#141513]">طول چانه: </span>
+                <span className="text-[#3F413C]">{detailItem.chinMm}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-[#141513]">قانون سبیل: </span>
+                <span className="text-[#3F413C]">{detailItem.mustacheRule}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-[#141513]">خط گونه: </span>
+                <span className="text-[#3F413C]">{detailItem.cheekLineRule}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-[#141513]">خط گردن: </span>
+                <span className="text-[#3F413C]">{detailItem.neckLineRule}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-[#141513]">ابزار مورد نیاز: </span>
+                <span className="text-[#3F413C]">{detailItem.toolsFa}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-[#141513]">زمان رشد و تراکم: </span>
+                <span className="text-[#3F413C]">{detailItem.growthTimeFa} · {detailItem.densityLabelFa}</span>
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleCopy(`modal-${detailItem.key}`, buildCopyText(detailItem))}
+                className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {copiedId === `modal-${detailItem.key}` ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>دستورالعمل آرایشگر کپی شد</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>کپی کامل برای آرایشگر</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleCompare(detailItem.key)}
+                className="min-h-[46px] px-4 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-sm font-semibold cursor-pointer"
+              >
+                {compareKeys.includes(detailItem.key) ? "حذف از مقایسه" : "افزودن به مقایسه"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

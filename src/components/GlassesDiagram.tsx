@@ -3,20 +3,26 @@ import { GlassesFrameKey } from "../types/face";
 interface GlassesDiagramProps {
   frameKey: GlassesFrameKey;
   active?: boolean;
+  overlayMode?: boolean;
+  strokeColor?: string;
   className?: string;
 }
 
-export function GlassesDiagram({
+export function GlassesFramePaths({
   frameKey,
   active = false,
-  className = "w-24 h-16",
-}: GlassesDiagramProps) {
-  const stroke = active ? "#0F5C4D" : "#1F211E";
-  const lensFill = active ? "rgba(15, 92, 77, 0.08)" : "rgba(20, 21, 19, 0.04)";
-  const accent = active ? "#0F5C4D" : "#575854";
+  overlayMode = false,
+  strokeColor,
+}: Omit<GlassesDiagramProps, "className">) {
+  const stroke = strokeColor ?? (active ? "#0F5C4D" : "#1F211E");
+  const lensFill = overlayMode
+    ? "rgba(17, 24, 39, 0.16)"
+    : active
+      ? "rgba(15, 92, 77, 0.08)"
+      : "rgba(20, 21, 19, 0.04)";
+  const accent = strokeColor ?? (active ? "#0F5C4D" : "#575854");
 
-  const renderFrame = () => {
-    switch (frameKey) {
+  switch (frameKey) {
       case "rectangular":
         return (
           <g>
@@ -25,6 +31,19 @@ export function GlassesDiagram({
             <path d="M 58 32 Q 66 28 74 32" stroke={stroke} strokeWidth="2.6" fill="none" />
             <line x1="6" y1="29" x2="14" y2="29" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" />
             <line x1="118" y1="29" x2="126" y2="29" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" />
+          </g>
+        );
+
+      case "half_rim_rect":
+        return (
+          <g>
+            <path d="M 14 25 L 58 25 L 58 44 Q 58 48 53 48 L 19 48 Q 14 48 14 44 Z" fill={lensFill} stroke={accent} strokeWidth="0.9" strokeDasharray="2 2" />
+            <path d="M 74 25 L 118 25 L 118 44 Q 118 48 113 48 L 79 48 Q 74 48 74 44 Z" fill={lensFill} stroke={accent} strokeWidth="0.9" strokeDasharray="2 2" />
+            <path d="M 10 26 L 59 26" stroke={stroke} strokeWidth="3.6" strokeLinecap="round" />
+            <path d="M 73 26 L 122 26" stroke={stroke} strokeWidth="3.6" strokeLinecap="round" />
+            <path d="M 58 28 Q 66 24 74 28" stroke={stroke} strokeWidth="2.2" fill="none" />
+            <line x1="6" y1="28" x2="12" y2="28" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="120" y1="28" x2="126" y2="28" stroke={stroke} strokeWidth="2.4" strokeLinecap="round" />
           </g>
         );
 
@@ -51,6 +70,55 @@ export function GlassesDiagram({
           </g>
         );
 
+      case "d_frame":
+        return (
+          <g>
+            <path
+              d="M 11 22 L 59 22 L 57 42 C 55 51, 46 54, 35 54 C 24 54, 15 50, 13 42 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="4.4"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 121 22 L 73 22 L 75 42 C 77 51, 86 54, 97 54 C 108 54, 117 50, 119 42 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="4.4"
+              strokeLinejoin="round"
+            />
+            <path d="M 58 26 Q 66 22 74 26" stroke={stroke} strokeWidth="4" fill="none" />
+            <line x1="5" y1="25" x2="11" y2="25" stroke={stroke} strokeWidth="4" strokeLinecap="round" />
+            <line x1="121" y1="25" x2="127" y2="25" stroke={stroke} strokeWidth="4" strokeLinecap="round" />
+          </g>
+        );
+
+      case "horn_rimmed":
+        return (
+          <g>
+            <path
+              d="M 12 24 C 22 19, 49 20, 58 27 C 58 43, 50 53, 35 53 C 20 53, 13 45, 12 24 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="4.2"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 120 24 C 110 19, 83 20, 74 27 C 74 43, 82 53, 97 53 C 112 53, 119 45, 120 24 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="4.2"
+              strokeLinejoin="round"
+            />
+            {/* Keyhole bridge */}
+            <path d="M 57 30 Q 66 22 75 30" stroke={stroke} strokeWidth="3.6" fill="none" />
+            <circle cx="15" cy="27" r="1.4" fill="#FFFFFF" />
+            <circle cx="117" cy="27" r="1.4" fill="#FFFFFF" />
+            <line x1="5" y1="27" x2="12" y2="27" stroke={stroke} strokeWidth="3.6" strokeLinecap="round" />
+            <line x1="120" y1="27" x2="127" y2="27" stroke={stroke} strokeWidth="3.6" strokeLinecap="round" />
+          </g>
+        );
+
       case "round_classic":
         return (
           <g>
@@ -62,10 +130,32 @@ export function GlassesDiagram({
           </g>
         );
 
+      case "panto":
+        return (
+          <g>
+            <path
+              d="M 16 25 C 24 20, 48 20, 56 26 C 60 39, 53 55, 36 55 C 19 55, 13 40, 16 25 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="2.9"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 116 25 C 108 20, 84 20, 76 26 C 72 39, 79 55, 96 55 C 113 55, 119 40, 116 25 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="2.9"
+              strokeLinejoin="round"
+            />
+            <path d="M 57 31 Q 66 24 75 31" stroke={stroke} strokeWidth="2.8" fill="none" />
+            <line x1="7" y1="29" x2="15" y2="29" stroke={stroke} strokeWidth="2.9" strokeLinecap="round" />
+            <line x1="117" y1="29" x2="125" y2="29" stroke={stroke} strokeWidth="2.9" strokeLinecap="round" />
+          </g>
+        );
+
       case "browline":
         return (
           <g>
-            {/* Thin metal lower rims */}
             <path
               d="M 15 28 L 57 29 L 55 46 C 53 52, 46 54, 36 54 C 24 54, 18 50, 16 44 Z"
               fill={lensFill}
@@ -78,29 +168,28 @@ export function GlassesDiagram({
               stroke={accent}
               strokeWidth="1.5"
             />
-            {/* Bold upper acetate browbars */}
-            <path
-              d="M 12 29 C 16 21, 44 20, 58 27"
-              stroke={stroke}
-              strokeWidth="5.2"
-              strokeLinecap="round"
-              fill="none"
-            />
-            <path
-              d="M 120 29 C 116 21, 88 20, 74 27"
-              stroke={stroke}
-              strokeWidth="5.2"
-              strokeLinecap="round"
-              fill="none"
-            />
+            <path d="M 12 29 C 16 21, 44 20, 58 27" stroke={stroke} strokeWidth="5.2" strokeLinecap="round" fill="none" />
+            <path d="M 120 29 C 116 21, 88 20, 74 27" stroke={stroke} strokeWidth="5.2" strokeLinecap="round" fill="none" />
             <path d="M 58 29 Q 66 25 74 29" stroke={accent} strokeWidth="2" fill="none" />
+          </g>
+        );
+
+      case "club_round":
+        return (
+          <g>
+            <circle cx="37" cy="39" r="19" fill={lensFill} stroke={accent} strokeWidth="1.6" />
+            <circle cx="95" cy="39" r="19" fill={lensFill} stroke={accent} strokeWidth="1.6" />
+            <path d="M 15 30 C 21 19, 48 18, 56 29" stroke={stroke} strokeWidth="4.8" strokeLinecap="round" fill="none" />
+            <path d="M 117 30 C 111 19, 84 18, 76 29" stroke={stroke} strokeWidth="4.8" strokeLinecap="round" fill="none" />
+            <path d="M 56 32 Q 66 26 76 32" stroke={accent} strokeWidth="2" fill="none" />
+            <line x1="7" y1="30" x2="15" y2="30" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" />
+            <line x1="117" y1="30" x2="125" y2="30" stroke={stroke} strokeWidth="2.8" strokeLinecap="round" />
           </g>
         );
 
       case "aviator":
         return (
           <g>
-            {/* Teardrop lenses */}
             <path
               d="M 13 24 C 24 21, 48 21, 58 27 C 59 42, 50 56, 36 57 C 21 57, 13 45, 13 24 Z"
               fill={lensFill}
@@ -115,11 +204,23 @@ export function GlassesDiagram({
               strokeWidth="2.1"
               strokeLinejoin="round"
             />
-            {/* Signature double bridge */}
             <line x1="51" y1="22" x2="81" y2="22" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
             <path d="M 58 29 Q 66 26 74 29" stroke={stroke} strokeWidth="1.9" fill="none" />
             <line x1="6" y1="26" x2="13" y2="26" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
             <line x1="119" y1="26" x2="126" y2="26" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+          </g>
+        );
+
+      case "navigator":
+        return (
+          <g>
+            <rect x="13" y="23" width="45" height="31" rx="6" fill={lensFill} stroke={stroke} strokeWidth="2.2" />
+            <rect x="74" y="23" width="45" height="31" rx="6" fill={lensFill} stroke={stroke} strokeWidth="2.2" />
+            {/* Signature double bridge bar */}
+            <line x1="48" y1="23" x2="84" y2="23" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M 58 31 Q 66 27 74 31" stroke={stroke} strokeWidth="2" fill="none" />
+            <line x1="6" y1="27" x2="13" y2="27" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="119" y1="27" x2="126" y2="27" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
           </g>
         );
 
@@ -152,6 +253,27 @@ export function GlassesDiagram({
               strokeLinejoin="round"
             />
             <path d="M 58 32 Q 66 28 74 32" stroke={stroke} strokeWidth="2.6" fill="none" />
+          </g>
+        );
+
+      case "butterfly":
+        return (
+          <g>
+            <path
+              d="M 7 19 C 20 15, 48 22, 58 32 C 56 50, 45 58, 30 57 C 14 56, 7 40, 7 19 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="3"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 125 19 C 112 15, 84 22, 74 32 C 76 50, 87 58, 102 57 C 118 56, 125 40, 125 19 Z"
+              fill={lensFill}
+              stroke={stroke}
+              strokeWidth="3"
+              strokeLinejoin="round"
+            />
+            <path d="M 58 33 Q 66 28 74 33" stroke={stroke} strokeWidth="2.8" fill="none" />
           </g>
         );
 
@@ -189,6 +311,20 @@ export function GlassesDiagram({
           </g>
         );
 
+      case "shield_sport":
+        return (
+          <g>
+            <path
+              d="M 8 24 C 30 18, 102 18, 124 24 C 122 44, 114 55, 92 55 C 78 55, 72 44, 66 44 C 60 44, 54 55, 40 55 C 18 55, 10 44, 8 24 Z"
+              fill={overlayMode ? "rgba(15, 23, 42, 0.34)" : lensFill}
+              stroke={stroke}
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+            />
+            <path d="M 16 27 C 38 22, 94 22, 116 27" stroke={stroke} strokeOpacity="0.45" strokeWidth="1.4" fill="none" />
+          </g>
+        );
+
       case "rimless":
         return (
           <g>
@@ -214,7 +350,6 @@ export function GlassesDiagram({
               strokeWidth="1.2"
               strokeDasharray="3 2"
             />
-            {/* Minimal bridge & temple pins */}
             <path d="M 56 34 Q 66 29 76 34" stroke={stroke} strokeWidth="2.2" fill="none" />
             <circle cx="56" cy="34" r="1.8" fill={stroke} />
             <circle cx="76" cy="34" r="1.8" fill={stroke} />
@@ -224,8 +359,17 @@ export function GlassesDiagram({
             <circle cx="115" cy="34" r="1.8" fill={stroke} />
           </g>
         );
-    }
-  };
+  }
+}
+
+export function GlassesDiagram({
+  frameKey,
+  active = false,
+  overlayMode = false,
+  strokeColor,
+  className = "w-24 h-16",
+}: GlassesDiagramProps) {
+  const accent = strokeColor ?? (active ? "#0F5C4D" : "#575854");
 
   return (
     <svg
@@ -235,22 +379,30 @@ export function GlassesDiagram({
       className={className}
       aria-hidden="true"
     >
-      {/* Subtle browline reference arcs */}
-      <path
-        d="M 18 14 Q 37 10 54 14"
-        stroke={accent}
-        strokeOpacity="0.24"
-        strokeWidth="1.3"
-        strokeLinecap="round"
+      {!overlayMode && (
+        <>
+          <path
+            d="M 18 14 Q 37 10 54 14"
+            stroke={accent}
+            strokeOpacity="0.24"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 78 14 Q 95 10 114 14"
+            stroke={accent}
+            strokeOpacity="0.24"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+      <GlassesFramePaths
+        frameKey={frameKey}
+        active={active}
+        overlayMode={overlayMode}
+        strokeColor={strokeColor}
       />
-      <path
-        d="M 78 14 Q 95 10 114 14"
-        stroke={accent}
-        strokeOpacity="0.24"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-      {renderFrame()}
     </svg>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { getBeardsForFaceShape } from "../data/beardStyles";
 import { getFramesForFaceShape } from "../data/glassesStyles";
+import { getHairstylesForFaceShape } from "../data/hairStyles";
 import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
 import { getGeometricStylingFallback } from "../data/geometricStyling";
 import {
@@ -28,6 +29,7 @@ import {
 } from "../types/face";
 import { BeardDiagram } from "./BeardDiagram";
 import { GlassesDiagram } from "./GlassesDiagram";
+import { HairDiagram } from "./HairDiagram";
 import { ShapeDiagram } from "./ShapeDiagram";
 
 interface AnalysisReportProps {
@@ -47,6 +49,7 @@ interface AnalysisReportProps {
   onStartNewScan: () => void;
   onOpenBeardAdvisor: () => void;
   onOpenGlassesAdvisor: () => void;
+  onOpenHairAdvisor?: () => void;
 }
 
 type RecommendationTab = "beard" | "glasses" | "style";
@@ -60,37 +63,52 @@ function AnnotatedPortrait({
   keypoints: LandmarkKeypoints | null;
   showOverlay: boolean;
 }) {
-  const [imgSize, setImgSize] = useState<{ w: number; h: number } | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [imgSize, setImgSize] = useState<{ src: string; w: number; h: number } | null>(null);
 
-  useEffect(() => {
-    setImgSize(null);
+  useLayoutEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      setImgSize((prev) =>
+        prev &&
+        prev.src === imageDataUrl &&
+        prev.w === el.naturalWidth &&
+        prev.h === el.naturalHeight
+          ? prev
+          : { src: imageDataUrl, w: el.naturalWidth, h: el.naturalHeight }
+      );
+    }
   }, [imageDataUrl]);
 
-  const vw = imgSize?.w ?? 100;
-  const vh = imgSize?.h ?? 100;
+  const hasExactSize = Boolean(
+    imgSize && imgSize.src === imageDataUrl && imgSize.w > 0 && imgSize.h > 0
+  );
+  const vw = hasExactSize ? imgSize!.w : 0;
+  const vh = hasExactSize ? imgSize!.h : 0;
   const unit = Math.min(vw, vh);
 
   return (
-    <div className="w-full rounded-2xl overflow-hidden bg-[#141513] border border-[#E5E5E0] flex items-center justify-center max-h-[460px]">
-      <div className="relative inline-block max-w-full max-h-[460px]">
-        <img
-          src={imageDataUrl}
-          alt="تصویر ثبت‌شده برای تحلیل فرم صورت"
-          referrerPolicy="no-referrer"
-          onLoad={(e) => {
-            const el = e.currentTarget;
-            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-              setImgSize({ w: el.naturalWidth, h: el.naturalHeight });
-            }
-          }}
-          className="block max-h-[460px] w-auto max-w-full h-auto"
-        />
-        {showOverlay && keypoints && (
-          <svg
-            viewBox={`0 0 ${vw} ${vh}`}
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            aria-hidden="true"
-          >
+    <div className="w-full rounded-2xl overflow-hidden bg-[#141513] border border-[#E5E5E0] grid max-h-[460px]">
+      <img
+        ref={imgRef}
+        src={imageDataUrl}
+        alt="تصویر ثبت‌شده برای تحلیل فرم صورت"
+        referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          const el = e.currentTarget;
+          if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+            setImgSize({ src: imageDataUrl, w: el.naturalWidth, h: el.naturalHeight });
+          }
+        }}
+        className="col-start-1 row-start-1 block w-full h-full max-h-[460px] object-contain"
+      />
+      {showOverlay && keypoints && hasExactSize && (
+        <svg
+          viewBox={`0 0 ${vw} ${vh}`}
+          preserveAspectRatio="xMidYMid meet"
+          className="col-start-1 row-start-1 w-full h-full max-h-[460px] pointer-events-none"
+          aria-hidden="true"
+        >
             {/* Face contour */}
             <polygon
               points={keypoints.contour.map((p) => `${p.x * vw},${p.y * vh}`).join(" ")}
@@ -189,9 +207,8 @@ function AnnotatedPortrait({
               r={unit * 0.0105}
               fill="#FFFFFF"
             />
-          </svg>
-        )}
-      </div>
+        </svg>
+      )}
     </div>
   );
 }
@@ -213,6 +230,7 @@ export function AnalysisReport({
   onStartNewScan,
   onOpenBeardAdvisor,
   onOpenGlassesAdvisor,
+  onOpenHairAdvisor,
 }: AnalysisReportProps) {
   const [showCalipers, setShowCalipers] = useState(true);
   const [copiedBarber, setCopiedBarber] = useState(false);
@@ -267,6 +285,7 @@ export function AnalysisReport({
   const metrics = geometric?.metrics ?? null;
   const fallbackBeards = getBeardsForFaceShape(finalShapeId);
   const fallbackFrames = getFramesForFaceShape(finalShapeId);
+  const fallbackHairstyles = getHairstylesForFaceShape(finalShapeId, stylePreference);
   const fallbackStyling = getGeometricStylingFallback(finalShapeId, stylePreference);
   const aiBeardGuide = aiAnalysis?.beardGuide ?? null;
   const aiGlassesGuide = aiAnalysis?.glassesGuide ?? null;
@@ -432,6 +451,11 @@ export function AnalysisReport({
                           ? "پیشنهادهای مدل ریش، راهنمای عینک و مو و استایل بر اساس تشخیص هندسی شما به‌طور کامل در پایین صفحه در دسترس هستند."
                           : aiError}
                       </p>
+                      {!aiFallbackNotice && (
+                        <p className="text-xs leading-relaxed opacity-85">
+                          پیشنهادهای ریش، عینک و مو بر اساس تحلیل هندسی چهره شما در پایین صفحه فعال هستند.
+                        </p>
+                      )}
                       {hasHitManualRetryLimit && (
                         <p className="text-xs font-medium leading-relaxed pt-1 border-t border-current/15">
                           بیش از {formatFaNumber(maxManualRetries)} بار تلاش مجدد انجام شد اما سرویس همچنان شلوغ است. لطفاً فعلاً از نتیجه دقیق هندسی استفاده کنید و چند دقیقه دیگر دوباره امتحان کنید.
@@ -991,11 +1015,48 @@ export function AnalysisReport({
         {/* Tab Panel 3: Hair & Overall Styling Blueprint (AI or immediate geometric fallback) */}
         {recTab === "style" && (
           <div className="space-y-6">
-            <div className="text-xs font-semibold text-[#0F5C4D]">
-              {aiAnalysis?.styling
-                ? "پیشنهاد اختصاصی مدل مو، اکسسوری و یقه لباس بر اساس تحلیل ترکیبی"
-                : `پیشنهادهای مدل مو، اکسسوری و یقه لباس بر اساس تشخیص هندسی فرم ${shapeMeta.nameFa}`}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold text-[#0F5C4D]">
+                {aiAnalysis?.styling
+                  ? "پیشنهاد اختصاصی مدل مو، اکسسوری و یقه لباس بر اساس تحلیل ترکیبی"
+                  : `پیشنهادهای مدل مو، اکسسوری و یقه لباس بر اساس تشخیص هندسی فرم ${shapeMeta.nameFa}`}
+              </div>
+              {onOpenHairAdvisor && (
+                <button
+                  type="button"
+                  onClick={onOpenHairAdvisor}
+                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E5E0] hover:bg-[#F7F7F5] text-[#0F5C4D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>مشاهده همه مدل‌های مو</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
+
+            {fallbackHairstyles.recommended.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pb-6 border-b border-[#EFEFEA]">
+                {fallbackHairstyles.recommended.slice(0, 4).map((hair, idx) => (
+                  <article key={hair.key} className="flex items-start gap-3.5">
+                    <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
+                      <HairDiagram
+                        styleKey={hair.key}
+                        active={idx === 0}
+                        className="w-14 h-20"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-xs text-[#575854]">
+                        {hair.lengthLabelFa} · {hair.texturesLabelFa}
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-[#141513]">{hair.nameFa}</h3>
+                      <p className="text-xs sm:text-sm text-[#3F413C] leading-relaxed">
+                        {hair.shapeBenefit[finalShapeId] || hair.description}
+                      </p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {/* Hairstyles */}

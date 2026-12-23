@@ -89,16 +89,24 @@ export interface StylingGuide {
 }
 
 export type BeardStyleKey =
+  | "clean_shaven"
+  | "light_stubble"
   | "heavy_stubble"
   | "short_boxed"
+  | "fade_boxed"
   | "corporate_full"
   | "ducktail"
+  | "imperial_full"
+  | "garibaldi"
+  | "verdi"
   | "balbo"
   | "van_dyke"
   | "full_goatee"
-  | "garibaldi"
+  | "petite_goatee"
   | "anchor"
-  | "verdi";
+  | "chin_strap"
+  | "chevron_mustache"
+  | "mutton_chops";
 
 export interface AiBeardRecommendation {
   name: string;
@@ -120,15 +128,43 @@ export interface AiBeardGuide {
 
 export type GlassesFrameKey =
   | "rectangular"
+  | "half_rim_rect"
   | "wayfarer"
+  | "d_frame"
+  | "horn_rimmed"
   | "browline"
+  | "club_round"
   | "aviator"
+  | "navigator"
   | "round_classic"
-  | "cat_eye"
-  | "geometric_hex"
+  | "panto"
   | "oval_slim"
+  | "cat_eye"
+  | "butterfly"
+  | "geometric_hex"
   | "oversized_square"
+  | "shield_sport"
   | "rimless";
+
+export type HairStyleKey =
+  | "textured_crop"
+  | "buzz_fade"
+  | "side_part"
+  | "quiff"
+  | "pompadour"
+  | "slick_back"
+  | "curtains_middle"
+  | "messy_fringe"
+  | "medium_layered_m"
+  | "curly_taper"
+  | "pixie_textured"
+  | "classic_bob"
+  | "lob_layered"
+  | "curtain_bangs"
+  | "soft_waves_long"
+  | "side_swept_bangs"
+  | "shoulder_shag"
+  | "sleek_ponytail";
 
 export interface AiGlassesRecommendation {
   name: string;

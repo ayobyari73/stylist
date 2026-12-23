@@ -69,6 +69,24 @@ const CATEGORY_META: Record<
   },
 };
 
+interface AiDiagnosticEvent {
+  timestamp: string;
+  model: string;
+  ok: boolean;
+  status: number;
+  code: string;
+  elapsedMs: number;
+  message: string;
+}
+
+interface AiStatusState {
+  configured: boolean;
+  customBaseUrl: boolean;
+  primaryModel: string;
+  fallbackModels: string[];
+  recentEvents: AiDiagnosticEvent[];
+}
+
 export function BehaviorConsole({
   adminToken,
   knownSections,
@@ -77,6 +95,7 @@ export function BehaviorConsole({
 }: BehaviorConsoleProps) {
   const [logs, setLogs] = useState<BehaviorLogEntry[]>([]);
   const [mobileInstallCount, setMobileInstallCount] = useState<number>(0);
+  const [aiStatus, setAiStatus] = useState<AiStatusState | null>(null);
   const [loading, setLoading] = useState(true);
   const [recording, setRecording] = useState<boolean>(() => isBehaviorRecording());
   const [categoryFilter, setCategoryFilter] = useState<"all" | BehaviorCategory>("all");
@@ -104,6 +123,9 @@ export function BehaviorConsole({
       }
       if (typeof data?.mobileInstallCount === "number") {
         setMobileInstallCount(data.mobileInstallCount);
+      }
+      if (data?.aiStatus && typeof data.aiStatus === "object") {
+        setAiStatus(data.aiStatus as AiStatusState);
       }
     } catch {
       // Keep last loaded state on transient network drop
@@ -328,6 +350,63 @@ export function BehaviorConsole({
           </button>
         </div>
       </div>
+
+      {/* Admin-only AI Connectivity Diagnostics */}
+      {aiStatus && (
+        <div className="bg-white rounded-2xl border border-[#E5E5E0] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[#141513] font-semibold">
+              <span>وضعیت اتصال هوش مصنوعی سرور</span>
+              <span aria-hidden="true" className="text-[#9A9C95]">·</span>
+              <span className={aiStatus.configured ? "text-[#0F5C4D]" : "text-[#B91C1C]"}>
+                {aiStatus.configured ? "کلید GEMINI_API_KEY تنظیم شده" : "کلید GEMINI_API_KEY تنظیم نشده"}
+              </span>
+              <span aria-hidden="true" className="text-[#9A9C95]">·</span>
+              <span className="font-normal text-[#575854]">
+                پروکسی سفارشی: {aiStatus.customBaseUrl ? "فعال" : "خاموش"}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-[#6B6D67]" dir="ltr">
+              {aiStatus.primaryModel}
+            </span>
+          </div>
+
+          {aiStatus.recentEvents.length > 0 ? (
+            <div className="divide-y divide-[#EFEFEA] border-t border-[#EFEFEA] pt-1">
+              {aiStatus.recentEvents.slice(0, 5).map((ev, idx) => (
+                <div
+                  key={`${ev.timestamp}-${idx}`}
+                  className="py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`font-mono font-semibold ${
+                        ev.ok ? "text-[#0F5C4D]" : "text-[#B91C1C]"
+                      }`}
+                      dir="ltr"
+                    >
+                      {ev.code} ({ev.status})
+                    </span>
+                    <span className="font-mono text-[#4A4C47]" dir="ltr">
+                      {ev.model}
+                    </span>
+                    <span className="text-[#6B6D67] tabular-nums">
+                      {formatFaNumber(ev.elapsedMs)} ms
+                    </span>
+                  </div>
+                  <div className="text-[#575854] truncate max-w-full sm:max-w-[52%]" dir="ltr">
+                    {ev.message}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[#6B6D67] border-t border-[#EFEFEA] pt-2">
+              هنوز درخواستی به سرویس تحلیل هوشمند در این اجرای سرور ثبت نشده است.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Summary KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
