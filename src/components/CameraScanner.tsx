@@ -25,6 +25,7 @@ import {
   estimateLightingScore,
   evaluatePoseAlignment,
   extractKeypoints,
+  MIN_FACE_DISTANCE_RATIO,
 } from "../lib/faceGeometry";
 import { getImageFaceLandmarker, getVideoFaceLandmarker } from "../lib/faceLandmarkerService";
 import { formatFaNumber } from "../data/faceShapes";
@@ -250,10 +251,10 @@ export function CameraScanner({
         };
       };
 
-      // 1. Subtle oval positioning guide
+      // 1. Subtle oval positioning guide calibrated for ~70 cm arm's-length selfie distance
       const cx = cw / 2;
-      const cy = ch * 0.47;
-      const rx = Math.min(cw * 0.34, ch * 0.25);
+      const cy = ch * 0.46;
+      const rx = Math.min(cw * 0.22, ch * 0.17);
       const ry = rx * 1.32;
 
       ctx.beginPath();
@@ -660,12 +661,12 @@ export function CameraScanner({
     },
     {
       key: "distance",
-      label: "فاصله استاندارد از لنز",
+      label: "فاصله استاندارد (~۷۰ سانت)",
       ok: alignment.faceDetected && alignment.isGoodDistance && alignment.isCentered,
       value: alignment.faceDetected
         ? alignment.isGoodDistance
           ? "مناسب"
-          : alignment.faceWidthRatio < 0.27
+          : alignment.faceWidthRatio < MIN_FACE_DISTANCE_RATIO
             ? "دور"
             : "نزدیک"
         : "—",
@@ -1012,7 +1013,7 @@ export function CameraScanner({
                 ۰۲.
               </span>
               <span>
-                گوشی را در فاصله حدود ۴۵ سانتی‌متری و هم‌سطح چشم‌ها نگه دارید تا لنز واید تصویر را کشیده نکند.
+                گوشی را در فاصله حدود ۷۰ سانتی‌متری (کشیدگی دست در حالت سلفی) و هم‌سطح چشم‌ها نگه دارید تا لنز واید تصویر را موج‌دار یا کشیده نکند.
               </span>
             </li>
             <li className="flex items-start gap-2.5">

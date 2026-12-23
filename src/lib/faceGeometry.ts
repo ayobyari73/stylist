@@ -112,9 +112,13 @@ export function extractHeadPose(
   return { yawDeg, pitchDeg, rollDeg };
 }
 
+// Aspect-invariant face-width / short-frame-side ratios targeting ~60–90 cm (ideal ~70 cm arm's-length selfie)
+export const MIN_FACE_DISTANCE_RATIO = 0.14;
+export const MAX_FACE_DISTANCE_RATIO = 0.34;
+
 /**
  * Evaluates live camera pose, framing, distance, and lighting readiness
- * so the user captures a distortion-free frontal portrait.
+ * so the user captures a distortion-free frontal portrait (~70 cm selfie distance).
  */
 export function evaluatePoseAlignment(
   landmarks: NormalizedPoint[] | null,
@@ -138,7 +142,7 @@ export function evaluatePoseAlignment(
       pitchDeg: 0,
       faceWidthRatio: 0,
       lightingScore,
-      primaryHint: "چهره خود را داخل کادر بیضی قرار دهید",
+      primaryHint: "چهره خود را در فاصله حدود ۷۰ سانت داخل کادر بیضی قرار دهید",
     };
   }
 
@@ -149,25 +153,28 @@ export function evaluatePoseAlignment(
   const top = landmarks[10];
   const chin = landmarks[152];
 
-  const faceWidthRatio = Math.abs(cheekR.x - cheekL.x);
+  const shortSide = Math.max(1, Math.min(width || 1, height || 1));
+  const faceWidthPx = Math.hypot((cheekR.x - cheekL.x) * (width || 1), (cheekR.y - cheekL.y) * (height || 1));
+  const faceWidthRatio = faceWidthPx / shortSide;
   const centerX = (cheekL.x + cheekR.x) / 2;
   const centerY = (top.y + chin.y) / 2;
 
   const isStraightYaw = Math.abs(yawDeg) <= 8.5;
   const isLevelRoll = Math.abs(rollDeg) <= 6.5;
   const isLevelPitch = Math.abs(pitchDeg) <= 11;
-  const isGoodDistance = faceWidthRatio >= 0.27 && faceWidthRatio <= 0.64;
-  const isCentered = Math.abs(centerX - 0.5) <= 0.13 && Math.abs(centerY - 0.5) <= 0.15;
+  const isGoodDistance =
+    faceWidthRatio >= MIN_FACE_DISTANCE_RATIO && faceWidthRatio <= MAX_FACE_DISTANCE_RATIO;
+  const isCentered = Math.abs(centerX - 0.5) <= 0.17 && Math.abs(centerY - 0.48) <= 0.18;
   const isGoodLighting = lightingScore >= 45;
 
   let primaryHint = "موقعیت عالی است — ثابت بمانید";
   if (!isGoodDistance) {
     primaryHint =
-      faceWidthRatio < 0.27
-        ? "کمی به دوربین نزدیک‌تر شوید"
-        : "کمی از دوربین فاصله بگیرید (برای جلوگیری از خطای لنز)";
+      faceWidthRatio < MIN_FACE_DISTANCE_RATIO
+        ? "کمی به دوربین نزدیک‌تر شوید (حدود ۷۰ سانت)"
+        : "دست را کمی دورتر ببرید (حدود ۷۰ سانت تا چهره موج‌دار نشود)";
   } else if (!isCentered) {
-    primaryHint = "چهره را دقیقاً در مرکز کادر قرار دهید";
+    primaryHint = "چهره را در مرکز کادر بیضی قرار دهید";
   } else if (!isStraightYaw) {
     primaryHint = "کاملاً مستقیم به لنز دوربین نگاه کنید";
   } else if (!isLevelRoll) {

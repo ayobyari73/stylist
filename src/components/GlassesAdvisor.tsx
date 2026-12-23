@@ -159,7 +159,11 @@ export function GlassesAdvisor({
     const noseY = userKeypoints.noseTip.y * h;
 
     const faceWidthPx = Math.hypot(rx - lx, ry - ly);
-    const angleRad = Math.atan2(ry - ly, rx - lx);
+    // Ensure the left endpoint is always visually leftmost so mirrored front-camera selfies
+    // never produce a negative dx and rotate the frame 180° upside-down.
+    const leftPt = lx <= rx ? { x: lx, y: ly } : { x: rx, y: ry };
+    const rightPt = lx <= rx ? { x: rx, y: ry } : { x: lx, y: ly };
+    const angleRad = Math.atan2(rightPt.y - leftPt.y, rightPt.x - leftPt.x);
     const centerY = gy + (noseY - gy) * 0.24 + (frameOffsetY / 100) * faceWidthPx;
     const drawW = faceWidthPx * 1.06 * frameScale;
     const drawH = drawW * (74 / 132);

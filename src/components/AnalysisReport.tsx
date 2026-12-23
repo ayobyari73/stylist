@@ -422,7 +422,7 @@ export function AnalysisReport({
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   <span>
                     {aiRetryAttempt > 0
-                      ? `سرویس هوشمند موقتاً شلوغ است — تلاش مجدد خودکار (${formatFaNumber(aiRetryAttempt)} از ۲)...`
+                      ? "سرویس هوشمند موقتاً شلوغ است — در حال تلاش مجدد خودکار..."
                       : "در حال بررسی دقیق خط رویش مو، برجستگی استخوان گونه و تهیه راهنمای استایل اختصاصی..."}
                   </span>
                 </div>

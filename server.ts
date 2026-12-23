@@ -6,6 +6,18 @@ import path from "path";
 import zlib from "zlib";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
+import {
+  buildJsonLdGraph,
+  DEFAULT_SOCIAL_IMAGE_PATH,
+  getSeoRouteByPath,
+  normalizePathname,
+  PUBLIC_SITEMAP_ROUTES,
+  SEO_FOOTER_GUIDE_LINKS,
+  SEO_FOOTER_SHAPE_LINKS,
+  SEO_LASTMOD,
+  SITE_LOCALE,
+  SITE_NAME,
+} from "./src/data/seoRoutes.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,14 +26,16 @@ const PORT = Number(process.env.PORT) || 3000;
 const PRIMARY_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-4-hydrogen",
   "gemini-helium",
+  "gemini-4-hydrogen",
 ] as const;
-const MODEL_COOLDOWN_MS = 25_000;
-const PRIMARY_TIMEOUT_MS = 9_500;
-const FALLBACK_TIMEOUT_MS = 7_500;
-const TOTAL_FALLBACK_DEADLINE_MS = 26_000;
+const DAILY_QUOTA_COOLDOWN_MS = 10 * 60_000;
+const OVERLOAD_COOLDOWN_MS = 25_000;
+const PRIMARY_TIMEOUT_MS = 13_000;
+const FALLBACK_TIMEOUT_MS = 8_500;
+const TOTAL_FALLBACK_DEADLINE_MS = 28_000;
 const modelCooldownUntil = new Map<string, number>();
+const modelConsecutive503 = new Map<string, number>();
 
 const MEDIAPIPE_TASK_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -81,6 +95,8 @@ function getGeminiBaseUrlInfo(): {
   }
 }
 
+let hasWarnedInvalidBaseUrl = false;
+
 function getNormalizedGeminiBaseUrl(): string | undefined {
   const info = getGeminiBaseUrlInfo();
   return info.status === "valid" ? info.url : undefined;
@@ -95,13 +111,16 @@ function createGeminiClient() {
     throw new Error("MISSING_API_KEY");
   }
   const baseInfo = getGeminiBaseUrlInfo();
-  if (baseInfo.status === "invalid") {
-    throw new Error("INVALID_GEMINI_BASE_URL");
+  if (baseInfo.status === "invalid" && !hasWarnedInvalidBaseUrl) {
+    hasWarnedInvalidBaseUrl = true;
+    console.warn(
+      "Ignoring invalid GEMINI_BASE_URL (must be a valid http(s) URL); falling back to default Gemini endpoint."
+    );
   }
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
-      ...(baseInfo.url ? { baseUrl: baseInfo.url } : {}),
+      ...(baseInfo.status === "valid" && baseInfo.url ? { baseUrl: baseInfo.url } : {}),
       headers: {
         "User-Agent": "aistudio-build",
       },
@@ -131,26 +150,26 @@ function isTransientError(err: unknown): boolean {
   );
 }
 
+function isDailyQuotaError(err: unknown): boolean {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  return /per day|free_tier_requests|daily/i.test(rawMessage);
+}
+
 function buildModelAttemptSequence(): string[] {
   const now = Date.now();
-  const healthy: string[] = [];
-  const cooling: string[] = [];
+  const healthy = FALLBACK_MODELS.filter((m) => (modelCooldownUntil.get(m) ?? 0) <= now);
 
-  for (const model of FALLBACK_MODELS) {
-    const until = modelCooldownUntil.get(model) ?? 0;
-    if (until <= now) {
-      healthy.push(model);
-    } else {
-      cooling.push(model);
-    }
+  // If primary is healthy, try it twice before falling back to avoid wasting scarce daily quota on secondary models
+  if (healthy.includes(PRIMARY_MODEL)) {
+    const secondary = healthy.find((m) => m !== PRIMARY_MODEL);
+    return secondary ? [PRIMARY_MODEL, PRIMARY_MODEL, secondary] : [PRIMARY_MODEL, PRIMARY_MODEL];
   }
 
-  const ordered = [...healthy, ...cooling];
-  const first = ordered[0] ?? PRIMARY_MODEL;
-  const second = ordered[1] ?? PRIMARY_MODEL;
-  const third = ordered[2] ?? PRIMARY_MODEL;
-  // Retry the fastest model right after a quick alternate attempt to maximize recovery within deadline
-  return [first, second, PRIMARY_MODEL, third].slice(0, 4);
+  // If primary is briefly cooling down, try healthy backups first and fall back to primary once if all backups are cooling
+  if (healthy.length > 0) {
+    return healthy.slice(0, 2);
+  }
+  return [PRIMARY_MODEL];
 }
 
 async function callWithFallback<T>(
@@ -162,7 +181,7 @@ async function callWithFallback<T>(
 
   for (let i = 0; i < sequence.length; i++) {
     const remainingMs = deadline - Date.now();
-    if (remainingMs < 2_500) {
+    if (remainingMs < 3_000) {
       break;
     }
     const model = sequence[i];
@@ -173,6 +192,7 @@ async function callWithFallback<T>(
       const signal = AbortSignal.timeout(attemptTimeout);
       const result = await fn(model, signal);
       modelCooldownUntil.delete(model);
+      modelConsecutive503.delete(model);
       recordAiDiagnostic({
         model,
         ok: true,
@@ -185,22 +205,34 @@ async function callWithFallback<T>(
     } catch (err: unknown) {
       lastError = err;
       const classified = classifyGeminiError(err);
+      const dailyQuota = isDailyQuotaError(err);
       recordAiDiagnostic({
         model,
         ok: false,
         status: classified.httpStatus,
-        code: classified.code,
+        code: dailyQuota ? "DAILY_QUOTA" : classified.code,
         elapsedMs: Date.now() - attemptStart,
         message: err instanceof Error ? err.message : String(err),
       });
+      if (dailyQuota) {
+        modelCooldownUntil.set(model, Date.now() + DAILY_QUOTA_COOLDOWN_MS);
+        // Continue trying another model if one exists in sequence
+        if (i === sequence.length - 1) throw err;
+        continue;
+      }
       if (classified.code === "OVERLOADED" || classified.code === "RATE_LIMIT") {
-        modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+        const streak = (modelConsecutive503.get(model) ?? 0) + 1;
+        modelConsecutive503.set(model, streak);
+        // Avoid poisoning the primary model on a single transient 503 spike
+        if (model !== PRIMARY_MODEL || streak >= 3) {
+          modelCooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
+        }
       }
       if (!classified.retryable || i === sequence.length - 1) {
         throw err;
       }
       const jitter = Math.floor(Math.random() * 200);
-      const delayMs = Math.min(450 + i * 350 + jitter, Math.max(0, deadline - Date.now() - 2_500));
+      const delayMs = Math.min(700 + i * 500 + jitter, Math.max(0, deadline - Date.now() - 3_000));
       if (delayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
@@ -281,12 +313,14 @@ function classifyGeminiError(err: unknown): {
   }
 
   if (status === 429 || msg.includes("resource_exhausted") || msg.includes("quota")) {
+    const isDaily = isDailyQuotaError(err);
     return {
       httpStatus: 429,
-      code: "RATE_LIMIT",
-      retryable: true,
-      error:
-        "سهمیه یا محدودیت تعداد درخواست کلید Gemini موقتاً پر شده است؛ تحلیل دقیق هندسی چهره شما آماده است.",
+      code: isDaily ? "DAILY_QUOTA" : "RATE_LIMIT",
+      retryable: !isDaily,
+      error: isDaily
+        ? "سهمیه روزانه کلید رایگان Gemini برای امروز تمام شده است. برای تحلیل هوشمند بدون محدودیت، یک کلید دارای Billing (پلن پولی) در تنظیمات سرور قرار دهید."
+        : "سهمیه یا محدودیت تعداد درخواست کلید Gemini موقتاً پر شده است؛ تحلیل دقیق هندسی چهره شما آماده است.",
     };
   }
 
@@ -1190,7 +1224,8 @@ async function startServer() {
       mobileInstallCount: installedPwaDevices.size,
       aiStatus: {
         configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-        customBaseUrl: Boolean(getNormalizedGeminiBaseUrl()),
+        customBaseUrl: getGeminiBaseUrlInfo().status === "valid",
+        customBaseUrlStatus: getGeminiBaseUrlInfo().status,
         primaryModel: PRIMARY_MODEL,
         fallbackModels: [...FALLBACK_MODELS],
         recentEvents: recentAiEvents,
@@ -1208,6 +1243,157 @@ async function startServer() {
     serverBehaviorLogs.length = 0;
     installedPwaDevices.clear();
     res.json({ cleared: true });
+  });
+
+  const escapeHtml = (value: string) =>
+    value
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const resolveBaseUrl = (req: express.Request): string => {
+    const envUrl = (process.env.APP_URL ?? "").trim().replace(/^['"]|['"]$/g, "").replace(/\/+$/, "");
+    if (envUrl) {
+      try {
+        const parsed = new URL(envUrl);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          return parsed.origin;
+        }
+      } catch {
+        // Fallback to request origin
+      }
+    }
+    const rawProto = String(req.headers["x-forwarded-proto"] ?? req.protocol ?? "https")
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    const proto = rawProto === "http" ? "http" : "https";
+    const rawHost = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? `localhost:${PORT}`)
+      .split(",")[0]
+      .trim();
+    const safeHost = /^[a-zA-Z0-9.:-]+$/.test(rawHost) ? rawHost : `localhost:${PORT}`;
+    return `${proto}://${safeHost}`;
+  };
+
+  const isHtmlPageRequest = (req: express.Request): boolean => {
+    if (req.method !== "GET" && req.method !== "HEAD") return false;
+    const p = req.path;
+    if (
+      p.startsWith("/api/") ||
+      p.startsWith("/mediapipe-wasm/") ||
+      p.startsWith("/@") ||
+      p.startsWith("/src/") ||
+      p.startsWith("/node_modules/") ||
+      p.startsWith("/assets/")
+    ) {
+      return false;
+    }
+    if (path.extname(p)) return false;
+    return true;
+  };
+
+  const injectSeoIntoHtml = (template: string, req: express.Request): string => {
+    const baseUrl = resolveBaseUrl(req);
+    const pathname = normalizePathname(req.path);
+    const route = getSeoRouteByPath(pathname);
+    const isUnknownPath = pathname !== "/" && route.path === "/";
+    const canonicalUrl = `${baseUrl}${isUnknownPath ? "/" : route.path}`;
+    const imageUrl = `${baseUrl}${DEFAULT_SOCIAL_IMAGE_PATH}`;
+    const robots = route.noindex || isUnknownPath ? "noindex, follow" : "index, follow";
+    const jsonLdItems = buildJsonLdGraph(route, baseUrl);
+    const jsonLdScript =
+      jsonLdItems.length > 0
+        ? jsonLdItems
+            .map(
+              (obj) =>
+                `<script type="application/ld+json">${JSON.stringify(obj).replace(
+                  /</g,
+                  "\\u003c"
+                )}</script>`
+            )
+            .join("\n    ")
+        : "";
+
+    const seoHeadBlock = `<!--SEO_HEAD_START-->
+    <title>${escapeHtml(route.title)}</title>
+    <meta name="description" content="${escapeHtml(route.description)}" />
+    <meta name="robots" content="${robots}" />
+    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />
+    <meta property="og:locale" content="${SITE_LOCALE}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+    <meta property="og:title" content="${escapeHtml(route.title)}" />
+    <meta property="og:description" content="${escapeHtml(route.description)}" />
+    <meta property="og:image" content="${escapeHtml(imageUrl)}" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="${escapeHtml(route.title)}" />
+    <meta name="twitter:description" content="${escapeHtml(route.description)}" />
+    <meta name="twitter:image" content="${escapeHtml(imageUrl)}" />
+    ${jsonLdScript}
+    <!--SEO_HEAD_END-->`;
+
+    const faqHtml = route.faq
+      .map((item) => `<h3>${escapeHtml(item.q)}</h3><p>${escapeHtml(item.a)}</p>`)
+      .join("");
+    const navLinksHtml = [...SEO_FOOTER_GUIDE_LINKS, ...SEO_FOOTER_SHAPE_LINKS]
+      .map((l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`)
+      .join(" · ");
+
+    const noscriptBlock = `<!--SEO_NOSCRIPT_START-->
+    <noscript>
+      <main>
+        <h1>${escapeHtml(route.h1)}</h1>
+        <p>${escapeHtml(route.intro)}</p>
+        ${faqHtml}
+        <nav>${navLinksHtml}</nav>
+      </main>
+    </noscript>
+    <!--SEO_NOSCRIPT_END-->`;
+
+    return template
+      .replace(/<!--SEO_HEAD_START-->[\s\S]*?<!--SEO_HEAD_END-->/, seoHeadBlock)
+      .replace(/<!--SEO_NOSCRIPT_START-->[\s\S]*?<!--SEO_NOSCRIPT_END-->/, noscriptBlock);
+  };
+
+  // Dynamic robots.txt & sitemap.xml reflecting current deployment origin (or APP_URL)
+  app.get("/robots.txt", (req, res) => {
+    const baseUrl = resolveBaseUrl(req);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.send(
+      [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /api/",
+        "Disallow: /admin",
+        "Disallow: /history",
+        "Disallow: /report",
+        "Disallow: /mediapipe-wasm/",
+        "",
+        `Sitemap: ${baseUrl}/sitemap.xml`,
+      ].join("\n")
+    );
+  });
+
+  app.get("/sitemap.xml", (req, res) => {
+    const baseUrl = resolveBaseUrl(req);
+    const urlsXml = PUBLIC_SITEMAP_ROUTES.map(
+      (route) => `  <url>
+    <loc>${escapeHtml(`${baseUrl}${route.path}`)}</loc>
+    <lastmod>${SEO_LASTMOD}</lastmod>
+    <changefreq>${route.changefreq}</changefreq>
+    <priority>${route.priority}</priority>
+  </url>`
+    ).join("\n");
+
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`
+    );
   });
 
   if (process.env.NODE_ENV !== "production") {
@@ -1290,12 +1476,36 @@ export class ErrorOverlay extends HTMLElement {}
 `);
     });
 
+    app.use(async (req, res, next) => {
+      if (!isHtmlPageRequest(req)) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(__dirname, "index.html");
+        const rawHtml = await fs.promises.readFile(indexPath, "utf-8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const finalHtml = injectSeoIntoHtml(transformed, req);
+        res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(finalHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, "dist");
-    app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    const distIndexPath = path.join(distPath, "index.html");
+    app.use(express.static(distPath, { index: false }));
+    app.get("*", (req, res) => {
+      try {
+        const rawHtml = fs.readFileSync(distIndexPath, "utf-8");
+        const finalHtml = injectSeoIntoHtml(rawHtml, req);
+        res.status(200).setHeader("Content-Type", "text/html; charset=utf-8").end(finalHtml);
+      } catch {
+        res.sendFile(distIndexPath);
+      }
     });
   }
 

@@ -7,24 +7,38 @@ import { ShapeDiagram } from "./ShapeDiagram";
 interface ShapeAtlasProps {
   detectedShape: FaceShapeId | null;
   userMetrics: FacialMetrics | null;
+  selectedShape?: FaceShapeId;
+  onSelectShape?: (shape: FaceShapeId) => void;
   onExploreGlasses?: () => void;
   onExploreBeards?: () => void;
+  onExploreHairstyles?: () => void;
 }
 
 export function ShapeAtlas({
   detectedShape,
   userMetrics,
+  selectedShape,
+  onSelectShape,
   onExploreGlasses,
   onExploreBeards,
+  onExploreHairstyles,
 }: ShapeAtlasProps) {
-  const [selected, setSelected] = useState<FaceShapeId>(detectedShape ?? "oval");
+  const [internalSelected, setInternalSelected] = useState<FaceShapeId>(
+    selectedShape ?? detectedShape ?? "oval"
+  );
+  const selected = selectedShape ?? internalSelected;
   const current = FACE_SHAPES[selected];
 
+  const handleSelect = (id: FaceShapeId) => {
+    setInternalSelected(id);
+    onSelectShape?.(id);
+  };
+
   useEffect(() => {
-    if (detectedShape) {
-      setSelected(detectedShape);
+    if (!selectedShape && detectedShape) {
+      setInternalSelected(detectedShape);
     }
-  }, [detectedShape]);
+  }, [detectedShape, selectedShape]);
 
   return (
     <div className="space-y-6">
@@ -38,27 +52,34 @@ export function ShapeAtlas({
           </p>
         </div>
         {detectedShape && selected !== detectedShape && (
-          <button
-            type="button"
-            onClick={() => setSelected(detectedShape)}
-            className="self-start sm:self-auto min-h-[40px] px-2 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
+          <a
+            href={`/face-shapes/${detectedShape}`}
+            onClick={(e) => {
+              e.preventDefault();
+              handleSelect(detectedShape);
+            }}
+            className="self-start sm:self-auto min-h-[40px] inline-flex items-center px-2 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
           >
             مشاهده فرم تشخیص‌داده‌شده شما ({FACE_SHAPES[detectedShape].nameFa})
-          </button>
+          </a>
         )}
       </div>
 
-      {/* Interactive 7-shape selector strip */}
+      {/* Interactive 7-shape selector strip (crawlable real URLs) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         {FACE_SHAPE_ORDER.map((id) => {
           const item = FACE_SHAPES[id];
           const isSelected = selected === id;
           const isUserMatch = detectedShape === id;
           return (
-            <button
+            <a
               key={id}
-              type="button"
-              onClick={() => setSelected(id)}
+              href={`/face-shapes/${id}`}
+              aria-current={isSelected ? "page" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelect(id);
+              }}
               className={`min-h-[120px] p-3.5 rounded-2xl border text-center flex flex-col items-center justify-between gap-2 transition-colors cursor-pointer ${
                 isSelected
                   ? "bg-white border-[#0F5C4D] shadow-xs"
@@ -78,7 +99,7 @@ export function ShapeAtlas({
                   <div className="text-[11px] text-[#0F5C4D] mt-0.5">فرم شما</div>
                 )}
               </div>
-            </button>
+            </a>
           );
         })}
       </div>
@@ -192,27 +213,46 @@ export function ShapeAtlas({
               </div>
             </div>
 
-            {(onExploreGlasses || onExploreBeards) && (
+            {(onExploreGlasses || onExploreBeards || onExploreHairstyles) && (
               <div className="pt-4 border-t border-[#EFEFEA] flex flex-wrap items-center gap-2.5">
                 {onExploreGlasses && (
-                  <button
-                    type="button"
-                    onClick={onExploreGlasses}
+                  <a
+                    href="/glasses-guide"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onExploreGlasses();
+                    }}
                     className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Glasses className="w-4 h-4 text-[#0F5C4D]" />
                     <span>راهنمای عینک مناسب</span>
-                  </button>
+                  </a>
                 )}
                 {onExploreBeards && (
-                  <button
-                    type="button"
-                    onClick={onExploreBeards}
+                  <a
+                    href="/beard-styles"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onExploreBeards();
+                    }}
                     className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Scissors className="w-4 h-4 text-[#0F5C4D]" />
                     <span>مدل‌های ریش مناسب</span>
-                  </button>
+                  </a>
+                )}
+                {onExploreHairstyles && (
+                  <a
+                    href="/hairstyles"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onExploreHairstyles();
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Scissors className="w-4 h-4 text-[#0F5C4D]" />
+                    <span>مدل‌های موی مناسب</span>
+                  </a>
                 )}
               </div>
             )}

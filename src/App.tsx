@@ -37,7 +37,18 @@ import {
   logBehavior,
   reportPwaInstallOnce,
 } from "./lib/behaviorLogger";
+import { FaceShapeId } from "./types/face";
 import { FACE_SHAPES, formatFaNumber } from "./data/faceShapes";
+import {
+  buildJsonLdGraph,
+  DEFAULT_SOCIAL_IMAGE_PATH,
+  getPathForAppState,
+  getSeoRouteByPath,
+  normalizePathname,
+  SITE_LOCALE,
+  SITE_NAME,
+} from "./data/seoRoutes";
+import { SeoContentSection } from "./components/SeoContentSection";
 
 type VisitorTab = "scan" | "report" | "glasses" | "beards" | "library";
 type ActiveTab = VisitorTab | "console";
@@ -69,7 +80,7 @@ interface ActiveSession {
   aiAnalysis: AiFaceAnalysis | null;
 }
 
-const AUTO_RETRY_DELAYS_MS = [1500, 3000] as const;
+const AUTO_RETRY_DELAYS_MS = [2000] as const;
 const PER_ATTEMPT_TIMEOUT_MS = 35_000;
 const RETRY_COOLDOWN_SECONDS = 8;
 const EXTENDED_COOLDOWN_SECONDS = 30;
@@ -78,9 +89,20 @@ const OVERLOADED_FALLBACK_MESSAGE =
   "سرویس تحلیل هوشمند موقتاً شلوغ است؛ اما تحلیل دقیق هندسی چهره شما آماده است.";
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("scan");
-  const [librarySubTab, setLibrarySubTab] = useState<LibrarySubTab>("atlas");
-  const [groomingSubTab, setGroomingSubTab] = useState<GroomingSubTab>("beard");
+  const initialRoute =
+    typeof window !== "undefined" ? getSeoRouteByPath(window.location.pathname) : getSeoRouteByPath("/");
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(
+    initialRoute.tab === "console" ? "scan" : initialRoute.tab
+  );
+  const [librarySubTab, setLibrarySubTab] = useState<LibrarySubTab>(
+    initialRoute.librarySubTab ?? "atlas"
+  );
+  const [groomingSubTab, setGroomingSubTab] = useState<GroomingSubTab>(
+    initialRoute.groomingSubTab ?? "beard"
+  );
+  const [atlasShape, setAtlasShape] = useState<FaceShapeId>(initialRoute.shapeId ?? "oval");
+  const [isAtlasHub, setIsAtlasHub] = useState<boolean>(initialRoute.path === "/face-shapes");
   const [stylePreference, setStylePreference] = useState<StylePreference>("male");
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
@@ -207,6 +229,116 @@ export default function App() {
       setAdminModalOpen(true);
     }
   }, [activeTab, adminToken]);
+
+  // Apply route state from a pathname (used for popstate & internal SEO links)
+  const applyRoutePath = useCallback(
+    (path: string, push = true) => {
+      const target = getSeoRouteByPath(path);
+      if (target.tab === "console") {
+        if (adminToken) {
+          setActiveTab("console");
+        } else {
+          setAdminModalOpen(true);
+        }
+        return;
+      }
+      setActiveTab(target.tab);
+      if (target.groomingSubTab) setGroomingSubTab(target.groomingSubTab);
+      if (target.librarySubTab) setLibrarySubTab(target.librarySubTab);
+      if (target.path === "/face-shapes") {
+        setIsAtlasHub(true);
+      } else if (target.shapeId) {
+        setIsAtlasHub(false);
+        setAtlasShape(target.shapeId);
+      }
+      if (push && typeof window !== "undefined") {
+        const nextUrl = target.path;
+        if (normalizePathname(window.location.pathname) !== nextUrl) {
+          window.history.pushState({}, "", nextUrl);
+        }
+      }
+    },
+    [adminToken]
+  );
+
+  // Listen to browser Back/Forward navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      applyRoutePath(window.location.pathname, false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [applyRoutePath]);
+
+  // Synchronize clean URL, <title>, meta description, canonical, OpenGraph, Twitter, and JSON-LD
+  const currentSeoPath = getPathForAppState(
+    activeTab,
+    groomingSubTab,
+    librarySubTab,
+    activeTab === "library" && librarySubTab === "atlas" && !isAtlasHub ? atlasShape : null
+  );
+  const activeSeoRoute = getSeoRouteByPath(currentSeoPath);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    // Keep browser address bar aligned with the active view without breaking admin modal entry
+    if (!adminModalOpen) {
+      const currentBrowserPath = normalizePathname(window.location.pathname);
+      if (currentBrowserPath !== currentSeoPath && currentBrowserPath !== "/admin") {
+        window.history.replaceState({}, "", currentSeoPath);
+      }
+    }
+
+    const origin = window.location.origin;
+    const effectiveRoute = activeSeoRoute;
+    const canonicalUrl = `${origin}${effectiveRoute.path}`;
+    const imageUrl = `${origin}${DEFAULT_SOCIAL_IMAGE_PATH}`;
+
+    document.title = effectiveRoute.title;
+
+    const upsertMeta = (attr: "name" | "property", key: string, content: string) => {
+      let el = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement("meta");
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute("content", content);
+    };
+
+    upsertMeta("name", "description", effectiveRoute.description);
+    upsertMeta("name", "robots", effectiveRoute.noindex ? "noindex, follow" : "index, follow");
+    upsertMeta("property", "og:site_name", SITE_NAME);
+    upsertMeta("property", "og:locale", SITE_LOCALE);
+    upsertMeta("property", "og:type", "website");
+    upsertMeta("property", "og:url", canonicalUrl);
+    upsertMeta("property", "og:title", effectiveRoute.title);
+    upsertMeta("property", "og:description", effectiveRoute.description);
+    upsertMeta("property", "og:image", imageUrl);
+    upsertMeta("name", "twitter:card", "summary");
+    upsertMeta("name", "twitter:title", effectiveRoute.title);
+    upsertMeta("name", "twitter:description", effectiveRoute.description);
+    upsertMeta("name", "twitter:image", imageUrl);
+
+    let canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalEl) {
+      canonicalEl = document.createElement("link");
+      canonicalEl.setAttribute("rel", "canonical");
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.setAttribute("href", canonicalUrl);
+
+    // Replace JSON-LD scripts cleanly with current route schema
+    document.querySelectorAll('script[type="application/ld+json"]').forEach((node) => node.remove());
+    const graph = buildJsonLdGraph(effectiveRoute, origin);
+    graph.forEach((obj) => {
+      const script = document.createElement("script");
+      script.type = "application/ld+json";
+      script.textContent = JSON.stringify(obj);
+      document.head.appendChild(script);
+    });
+  }, [activeTab, adminModalOpen, currentSeoPath, librarySubTab]);
 
   // Track section visits & scroll resets on tab navigation (skip logging admin-only console browsing)
   useEffect(() => {
@@ -743,19 +875,25 @@ export default function App() {
   const latestAiGlassesGuide =
     session?.aiAnalysis?.glassesGuide ?? history[0]?.aiAnalysis?.glassesGuide ?? null;
 
-  const baseNavItems: { id: ActiveTab; label: string; mobileLabel: string; icon: typeof Camera }[] = [
-    { id: "scan", label: "اسکن دوربین", mobileLabel: "دوربین", icon: Camera },
-    { id: "report", label: "نتیجه تحلیل", mobileLabel: "نتیجه", icon: FileBarChart2 },
-    { id: "glasses", label: "راهنمای عینک", mobileLabel: "عینک", icon: Glasses },
-    { id: "beards", label: "ریش و مو", mobileLabel: "ریش و مو", icon: Scissors },
-    { id: "library", label: "اطلس و تاریخچه", mobileLabel: "اطلس", icon: BookOpen },
+  const baseNavItems: {
+    id: ActiveTab;
+    href: string;
+    label: string;
+    mobileLabel: string;
+    icon: typeof Camera;
+  }[] = [
+    { id: "scan", href: "/", label: "اسکن دوربین", mobileLabel: "دوربین", icon: Camera },
+    { id: "report", href: "/report", label: "نتیجه تحلیل", mobileLabel: "نتیجه", icon: FileBarChart2 },
+    { id: "glasses", href: "/glasses-guide", label: "راهنمای عینک", mobileLabel: "عینک", icon: Glasses },
+    { id: "beards", href: "/beard-styles", label: "ریش و مو", mobileLabel: "ریش و مو", icon: Scissors },
+    { id: "library", href: "/face-shapes", label: "اطلس و تاریخچه", mobileLabel: "اطلس", icon: BookOpen },
   ];
 
   // Admin Console tab ONLY appears after verified admin login
   const navItems = adminToken
     ? [
         ...baseNavItems,
-        { id: "console" as const, label: "کنسول ادمین", mobileLabel: "ادمین", icon: Terminal },
+        { id: "console" as const, href: "/admin", label: "کنسول ادمین", mobileLabel: "ادمین", icon: Terminal },
       ]
     : baseNavItems;
 
@@ -765,16 +903,19 @@ export default function App() {
       <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-[#E5E5E0]">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
           {/* Zone 1: Brand wordmark (5 rapid clicks/taps opens admin access cleanly without cluttering UI) */}
-          <button
-            type="button"
+          <a
+            href="/"
             data-log-ignore="true"
-            onClick={handleBrandTap}
+            onClick={(e) => {
+              e.preventDefault();
+              handleBrandTap();
+            }}
             className="min-h-[44px] px-2 -mx-2 inline-flex items-center text-lg md:text-xl font-extrabold tracking-tight text-[#141513] whitespace-nowrap shrink-0 cursor-pointer select-none"
           >
             رخ‌سنج
-          </button>
+          </a>
 
-          {/* Zone 2: Clean single-line text nav links (Desktop) */}
+          {/* Zone 2: Clean single-line text nav links (Desktop, crawlable real URLs) */}
           <nav
             aria-label="ناوبری اصلی"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[#575854]"
@@ -782,12 +923,29 @@ export default function App() {
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
-                <button
+                <a
                   key={item.id}
-                  type="button"
+                  href={item.href}
                   data-log-ignore={item.id === "console" ? "true" : undefined}
                   aria-current={active ? "page" : undefined}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (item.id === "library") {
+                      setLibrarySubTab("atlas");
+                      if (window.location.pathname !== "/face-shapes") {
+                        window.history.pushState({}, "", "/face-shapes");
+                      }
+                    } else if (item.id === "beards") {
+                      window.history.pushState(
+                        {},
+                        "",
+                        groomingSubTab === "hair" ? "/hairstyles" : "/beard-styles"
+                      );
+                    } else {
+                      window.history.pushState({}, "", item.href);
+                    }
+                    setActiveTab(item.id);
+                  }}
                   className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
                     active
                       ? "text-[#141513] font-semibold border-[#0F5C4D]"
@@ -795,7 +953,7 @@ export default function App() {
                   }`}
                 >
                   {item.label}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -954,6 +1112,7 @@ export default function App() {
                   role="tab"
                   aria-selected={librarySubTab === "atlas"}
                   onClick={() => {
+                    setIsAtlasHub(true);
                     setLibrarySubTab("atlas");
                     logBehavior({
                       category: "navigation",
@@ -996,8 +1155,15 @@ export default function App() {
               <ShapeAtlas
                 detectedShape={latestShape}
                 userMetrics={latestMetrics}
-                onExploreGlasses={() => setActiveTab("glasses")}
-                onExploreBeards={() => setActiveTab("beards")}
+                selectedShape={atlasShape}
+                onSelectShape={(shapeId) => {
+                  setIsAtlasHub(false);
+                  setAtlasShape(shapeId);
+                  window.history.pushState({}, "", `/face-shapes/${shapeId}`);
+                }}
+                onExploreGlasses={() => applyRoutePath("/glasses-guide")}
+                onExploreBeards={() => applyRoutePath("/beard-styles")}
+                onExploreHairstyles={() => applyRoutePath("/hairstyles")}
               />
             ) : (
               <ScanHistory
@@ -1005,7 +1171,7 @@ export default function App() {
                 onSelectRecord={handleSelectHistoryRecord}
                 onDeleteRecord={handleDeleteHistory}
                 onClearAll={handleClearHistory}
-                onStartNewScan={() => setActiveTab("scan")}
+                onStartNewScan={() => applyRoutePath("/")}
               />
             )}
           </div>
@@ -1017,6 +1183,14 @@ export default function App() {
             knownSections={KNOWN_VISITOR_SECTIONS}
             onLogout={handleAdminLogout}
             onSessionExpired={handleAdminSessionExpired}
+          />
+        )}
+
+        {/* Crawlable Editorial SEO Guide, FAQPage Accordion & Internal Links */}
+        {activeTab !== "console" && (
+          <SeoContentSection
+            route={activeSeoRoute}
+            onNavigate={(path) => applyRoutePath(path, true)}
           />
         )}
       </main>
@@ -1031,12 +1205,29 @@ export default function App() {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
+                href={item.href}
                 data-log-ignore={item.id === "console" ? "true" : undefined}
                 aria-current={active ? "page" : undefined}
-                onClick={() => setActiveTab(item.id)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (item.id === "library") {
+                    setLibrarySubTab("atlas");
+                    if (window.location.pathname !== "/face-shapes") {
+                      window.history.pushState({}, "", "/face-shapes");
+                    }
+                  } else if (item.id === "beards") {
+                    window.history.pushState(
+                      {},
+                      "",
+                      groomingSubTab === "hair" ? "/hairstyles" : "/beard-styles"
+                    );
+                  } else {
+                    window.history.pushState({}, "", item.href);
+                  }
+                  setActiveTab(item.id);
+                }}
                 className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                   active ? "text-[#0F5C4D]" : "text-[#6B6D67]"
                 }`}
@@ -1051,7 +1242,7 @@ export default function App() {
                 <span className={`text-[11px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}>
                   {item.mobileLabel}
                 </span>
-              </button>
+              </a>
             );
           })}
         </div>
