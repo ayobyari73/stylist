@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Camera, ChevronLeft, Trash2 } from "lucide-react";
+import { Camera, ChevronLeft, FileBarChart2, Trash2 } from "lucide-react";
 import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
-import { SavedScanRecord } from "../types/face";
+import { FaceShapeId, SavedScanRecord } from "../types/face";
 
 interface ScanHistoryProps {
   records: SavedScanRecord[];
+  manualShape?: FaceShapeId | null;
+  onOpenReport?: () => void;
   onSelectRecord: (record: SavedScanRecord) => void;
   onDeleteRecord: (id: string) => void;
   onClearAll: () => void;
@@ -26,6 +28,8 @@ function formatPersianDate(iso: string): string {
 
 export function ScanHistory({
   records,
+  manualShape = null,
+  onOpenReport,
   onSelectRecord,
   onDeleteRecord,
   onClearAll,
@@ -34,6 +38,7 @@ export function ScanHistory({
   const [confirmingClear, setConfirmingClear] = useState(false);
 
   if (records.length === 0) {
+    const manualMeta = manualShape ? FACE_SHAPES[manualShape] : null;
     return (
       <div className="atelier-card rounded-3xl overflow-hidden max-w-3xl mx-auto animate-atelier-in">
         <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
@@ -50,19 +55,39 @@ export function ScanHistory({
               ذخیره‌سازی خصوصی روی دستگاه شما
             </div>
             <h2 className="text-xl font-extrabold text-[#161715] mb-2.5 tracking-tight">
-              تاریخچه اسکن‌ها خالی است
+              {manualMeta
+                ? `انتخاب سریع فعال: فرم صورت ${manualMeta.nameFa}`
+                : "تاریخچه اسکن‌های دوربین خالی است"}
             </h2>
             <p className="text-sm text-[#555650] leading-relaxed mb-6">
-              نتایج هر اسکن به‌صورت محلی روی همین مرورگر ذخیره می‌شود تا بتوانید اندازه‌گیری‌های خود را در نورها و زاویه‌های مختلف مقایسه کنید.
+              {manualMeta
+                ? "شما هم‌اکنون از انتخاب سریع استفاده کرده‌اید و گزارش اختصاصی‌تان آماده است. برای ذخیره تصویر و اندازه‌گیری دقیق‌تر در تاریخچه، یک اسکن دوربین انجام دهید."
+                : "نتایج هر اسکن به‌صورت محلی روی همین مرورگر ذخیره می‌شود تا بتوانید اندازه‌گیری‌های خود را در نورها و زاویه‌های مختلف مقایسه کنید."}
             </p>
-            <button
-              type="button"
-              onClick={onStartNewScan}
-              className="self-start min-h-[46px] px-6 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-            >
-              <Camera className="w-4 h-4" />
-              <span>انجام اولین اسکن</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {manualMeta && onOpenReport && (
+                <button
+                  type="button"
+                  onClick={onOpenReport}
+                  className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                >
+                  <FileBarChart2 className="w-4 h-4" />
+                  <span>مشاهده گزارش فعلی</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onStartNewScan}
+                className={`min-h-[46px] px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  manualMeta
+                    ? "bg-[#F3F1EC] hover:bg-[#E7E3DA] text-[#161715]"
+                    : "bg-[#0F5C4D] hover:bg-[#126D5B] text-white shadow-xs"
+                }`}
+              >
+                <Camera className="w-4 h-4" />
+                <span>{manualMeta ? "تأیید دقیق‌تر با دوربین" : "انجام اولین اسکن"}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

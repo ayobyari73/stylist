@@ -925,7 +925,7 @@ export function CameraScanner({
 
             {/* Pre-launch editorial studio portrait state */}
             {!cameraActive && (
-              <div className="absolute inset-0">
+              <div className="absolute inset-0 bg-[#1A1C19]">
                 <img
                   src="/images/hero-scanner.jpg"
                   alt="نمونه وضعیت استاندارد تمام‌رخ برای تشخیص فرم صورت"
@@ -935,13 +935,13 @@ export function CameraScanner({
                 {/* Subtle atmospheric gradient scrim for crisp legibility */}
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#111411] via-[#111411]/35 via-35% to-[#111411]/25"
+                  className="absolute inset-0 bg-gradient-to-t from-[#111411] via-[#111411]/30 via-40% to-[#111411]/25"
                 />
 
                 {/* Subtle biometric framing brackets & animated caliper preview */}
                 <div
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-[7%] bottom-[38%] flex items-center justify-center pointer-events-none"
+                  className="absolute inset-x-0 top-[7%] bottom-[34%] flex items-center justify-center pointer-events-none"
                 >
                   <svg
                     viewBox="0 0 260 320"
@@ -972,19 +972,19 @@ export function CameraScanner({
                   </svg>
                 </div>
 
-                {/* Top quiet legend */}
-                <div className="absolute top-4 inset-x-4 flex items-center justify-between text-[11px] text-white/85">
-                  <span className="inline-flex items-center gap-1.5 backdrop-blur-sm bg-black/35 px-2.5 py-1 rounded-full">
+                {/* Top quiet badges (drag/paste hint strictly desktop-only) */}
+                <div className="absolute top-4 inset-x-4 flex items-center justify-between text-[11px] text-white/90">
+                  <span className="inline-flex items-center gap-1.5 backdrop-blur-sm bg-black/45 px-2.5 py-1 rounded-full">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />
                     <span>۴۷۸ نقطه سه‌بعدی چهره</span>
                   </span>
-                  <span className="backdrop-blur-sm bg-black/35 px-2.5 py-1 rounded-full">
+                  <span className="hidden sm:inline-flex backdrop-blur-sm bg-black/45 px-2.5 py-1 rounded-full">
                     رها کردن عکس یا Ctrl+V
                   </span>
                 </div>
 
-                {/* Bottom content & primary CTAs */}
-                <div className="absolute bottom-0 inset-x-0 p-5 sm:p-7 flex flex-col items-start text-right">
+                {/* Bottom calm caption + attached caliper legend (Zero duplicate primary CTA on steps 1–2!) */}
+                <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 bg-gradient-to-t from-[#111411] via-[#111411]/92 to-transparent flex flex-col items-start text-right">
                   {uploadingPhoto && (
                     <div className="mb-3 inline-flex items-center gap-2 text-xs text-white bg-[#0F5C4D] px-3 py-1.5 rounded-full">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -992,85 +992,38 @@ export function CameraScanner({
                     </div>
                   )}
 
-                  <h1 className="text-2xl sm:text-[28px] font-extrabold text-white leading-snug mb-1.5">
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-white leading-snug mb-1">
                     {userProfile
-                      ? `${userProfile.name} عزیز، آماده اسکن چهره هستید؟`
-                      : "فرم صورت و استایل اختصاصی شما در ۳۰ ثانیه"}
+                      ? `${userProfile.name} عزیز، آماده اسکن هستید؟`
+                      : "تشخیص دقیق فرم صورت و ۳ پیشنهاد اختصاصی"}
                   </h1>
-                  <p className="text-xs sm:text-sm text-white/82 max-w-md leading-relaxed mb-4">
+                  <p className="text-xs sm:text-sm text-white/80 max-w-md leading-relaxed">
                     {userProfile
                       ? activeProfileIsChild
-                        ? "پیشنهادهای ایمن و ویژه کودک (عینک سایز کوچک و مدل موی راحت) آماده فیلتر شدن است."
+                        ? "خروجی ایمن و ویژه کودک (عینک سایز کوچک و مدل موی راحت) آماده است."
                         : userProfile.gender === "female"
-                          ? "پیشنهادهای اختصاصی عینک، مدل مو، ابرو و یقه لباس برای شما آماده فیلتر شدن است."
-                          : "پیشنهادهای اختصاصی عینک، مدل ریش و مدل مو برای شما آماده فیلتر شدن است."
-                      : "اول با ۳ نکته ساده نحوه اسکن را ببینید، نام و سن و جنسیت را وارد کنید تا خروجی دقیقاً برای خودتان شخصی‌سازی شود."}
+                          ? "خروجی اختصاصی عینک، مدل مو، ابرو و یقه لباس آماده است."
+                          : "خروجی اختصاصی عینک، مدل ریش و مدل مو آماده است."
+                      : "تحلیل خصوصی در مرورگر شما — فقط ۳ انتخاب ساده و دقیق متناسب با چهره شما."}
                   </p>
 
-                  {onboardingStep < 3 && !userProfile ? (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
-                      <button
-                        type="button"
-                        onMouseEnter={() => prefetchFaceLandmarker()}
-                        onTouchStart={() => prefetchFaceLandmarker()}
-                        onClick={handleGoToStep2}
-                        className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer"
-                      >
-                        <User className="w-4 h-4" />
-                        <span>شروع · وارد کردن مشخصات</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => requireProfileOrRun(() => fileInputRef.current?.click())}
-                        className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                      >
-                        <ImagePlus className="w-4 h-4" />
-                        <span>آپلود عکس</span>
-                      </button>
+                  {/* Legend sits directly inside the portrait card where the lines live */}
+                  <div className="mt-3.5 w-full flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/80">
+                    <div className="inline-flex items-center gap-3 backdrop-blur-sm bg-white/10 px-2.5 py-1 rounded-full">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-0.5 bg-[#FFFFFF] rounded-full" />
+                        پیشانی
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-0.5 bg-[#34D399] rounded-full" />
+                        گونه
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-0.5 bg-[#EAB308] rounded-full" />
+                        فک
+                      </span>
                     </div>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
-                      <button
-                        type="button"
-                        onMouseEnter={() => prefetchFaceLandmarker()}
-                        onTouchStart={() => prefetchFaceLandmarker()}
-                        onClick={() => requireProfileOrRun(() => startCamera(facingMode))}
-                        disabled={uploadingPhoto || isAnalyzingExternal}
-                        className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                      >
-                        <Camera className="w-4 h-4" />
-                        <span>روشن کردن دوربین</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onMouseEnter={() => prefetchFaceLandmarker()}
-                        onTouchStart={() => prefetchFaceLandmarker()}
-                        onClick={() => requireProfileOrRun(() => fileInputRef.current?.click())}
-                        disabled={uploadingPhoto || isAnalyzingExternal}
-                        className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                      >
-                        <ImagePlus className="w-4 h-4" />
-                        <span>انتخاب از گالری</span>
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="mt-3.5 w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    {onQuickShapeSelect ? (
-                      <button
-                        type="button"
-                        onClick={() => setQuickModalOpen(true)}
-                        className="text-[#A7F3D0] hover:text-white font-semibold underline-offset-4 hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        <span>عکس ندارید؟ انتخاب سریع در ۱۰ ثانیه</span>
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                    <span className="inline-flex items-center gap-1 text-white/70">
+                    <span className="inline-flex items-center gap-1 text-white/75">
                       <ShieldCheck className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
                       <span>پردازش خصوصی روی دستگاه</span>
                     </span>
@@ -1227,8 +1180,13 @@ export function CameraScanner({
                     key={item.step}
                     type="button"
                     onClick={() => {
+                      if (item.step === 2) {
+                        handleGoToStep2();
+                        return;
+                      }
                       if (item.step === 3 && !userProfile && onUserProfileChange) {
                         handleGoToStep2();
+                        setProfileError("اول نام، سن و جنسیت خود را وارد کنید تا وارد اسکن شوید.");
                         return;
                       }
                       setOnboardingStep(item.step);
@@ -1260,7 +1218,7 @@ export function CameraScanner({
                   اسکن چهره در رخ‌سنج چطور کار می‌کند؟
                 </h2>
                 <p className="text-xs sm:text-sm text-[#555650] leading-relaxed mt-1.5">
-                  قبل از روشن کردن دوربین، فقط این ۳ نکته ساده را رعایت کنید تا نتیجه دقیقاً با فرم صورت شما هماهنگ شود:
+                  قبل از شروع، فقط این ۳ نکته ساده را رعایت کنید تا نتیجه دقیقاً با فرم صورت شما هماهنگ شود:
                 </p>
               </div>
 
@@ -1292,9 +1250,9 @@ export function CameraScanner({
                     ۰۳
                   </span>
                   <div className="text-xs sm:text-sm leading-relaxed">
-                    <div className="font-bold text-[#161715]">دریافت ۳ پیشنهاد مخصوص شما</div>
+                    <div className="font-bold text-[#161715]">فقط ۳ پیشنهاد مخصوص خودتان</div>
                     <div className="text-[#555650] text-xs">
-                      در قدم بعد نام، سن و جنسیت را می‌گیریم تا عینک، مدل مو و ریش فقط برای خودتان فیلتر شود.
+                      در قدم بعد نام، سن و جنسیت را می‌گیریم تا خروجی استایل دقیقاً برای شما شخصی‌سازی شود.
                     </div>
                   </div>
                 </li>
@@ -1307,9 +1265,19 @@ export function CameraScanner({
                   onClick={handleGoToStep2}
                   className="w-full min-h-[48px] px-5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.99] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
                 >
-                  <span>فهمیدم · وارد کردن مشخصات</span>
+                  <span>شروع تحلیل من</span>
                   <ArrowLeft className="w-4 h-4" />
                 </button>
+                {onQuickShapeSelect && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickModalOpen(true)}
+                    className="w-full min-h-[38px] rounded-xl text-xs font-semibold text-[#555650] hover:text-[#0F5C4D] hover:bg-[#F3F1EC] transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#0F5C4D]" />
+                    <span>عکس ندارید؟ انتخاب سریع فرم صورت در ۱۰ ثانیه</span>
+                  </button>
+                )}
                 {userProfile && (
                   <button
                     type="button"
@@ -1689,50 +1657,22 @@ export function CameraScanner({
             </>
           )}
 
-          {!cameraActive && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#75766F] px-1">
-              <div className="inline-flex items-center gap-3">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-0.5 bg-[#34D399] rounded-full" />
-                  گونه
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-0.5 bg-[#75766F] rounded-full" />
-                  پیشانی
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-0.5 bg-[#EAB308] rounded-full" />
-                  فک
-                </span>
-              </div>
-              {onboardingStep === 3 && (
-                <button
-                  type="button"
-                  onClick={() => startCamera(facingMode)}
-                  className="min-h-[36px] px-2 inline-flex items-center gap-1 font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>راه‌اندازی سریع</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Editorial Style Guides Discovery Strip (Visible when camera is off) */}
+      {/* Quiet Archive Reference Strip (Visible when camera is off) */}
       {!cameraActive && (
-        <section aria-labelledby="explore-guides-heading" className="space-y-4">
+        <section aria-labelledby="explore-guides-heading" className="pt-4 border-t border-[#E4E0D8]/70 space-y-4">
           <div className="flex items-end justify-between gap-4">
             <div>
               <h2
                 id="explore-guides-heading"
-                className="text-lg sm:text-xl font-bold text-[#161715] tracking-tight"
+                className="text-base sm:text-lg font-bold text-[#161715] tracking-tight"
               >
-                راهنماهای تخصصی استایل رخ‌سنج
+                آرشیو راهنماهای تخصصی (اختیاری)
               </h2>
-              <p className="text-xs sm:text-sm text-[#555650] mt-1">
-                حتی پیش از اسکن دوربین می‌توانید کاتالوگ‌های کامل عینک، ریش، مو و اطلس فرم‌های صورت را بررسی کنید.
+              <p className="text-xs sm:text-sm text-[#75766F] mt-0.5">
+                اگر فقط به دنبال بررسی مرجع مدل‌ها یا اطلس فرم‌های صورت هستید، از اینجا وارد شوید.
               </p>
             </div>
           </div>

@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Camera,
+  ChevronDown,
   Download,
   FileBarChart2,
   Glasses,
   Scissors,
   Terminal,
+  X,
 } from "lucide-react";
 import {
   AiFaceAnalysis,
@@ -14,6 +16,7 @@ import {
   SavedScanRecord,
   StylePreference,
   UserProfile,
+  isChildUser,
 } from "./types/face";
 import { CameraScanner, CapturedFacePayload } from "./components/CameraScanner";
 import { AnalysisReport } from "./components/AnalysisReport";
@@ -133,6 +136,7 @@ export default function App() {
   const [manualRetryCount, setManualRetryCount] = useState(0);
   const [history, setHistory] = useState<SavedScanRecord[]>([]);
   const [installSheetOpen, setInstallSheetOpen] = useState(false);
+  const [archiveMenuOpen, setArchiveMenuOpen] = useState(false);
 
   const setStylePreference = useCallback((pref: StylePreference) => {
     setStylePreferenceState(pref);
@@ -1006,32 +1010,26 @@ export default function App() {
   const latestAiGlassesGuide =
     session?.aiAnalysis?.glassesGuide ?? history[0]?.aiAnalysis?.glassesGuide ?? null;
 
-  const baseNavItems: {
-    id: ActiveTab;
-    href: string;
-    label: string;
-    mobileLabel: string;
-    icon: typeof Camera;
-  }[] = [
-    { id: "scan", href: "/", label: "اسکن دوربین", mobileLabel: "دوربین", icon: Camera },
-    { id: "report", href: "/report", label: "نتیجه تحلیل", mobileLabel: "نتیجه", icon: FileBarChart2 },
-    { id: "glasses", href: "/glasses-guide", label: "راهنمای عینک", mobileLabel: "عینک", icon: Glasses },
-    { id: "beards", href: "/beard-styles", label: "ریش و مو", mobileLabel: "ریش و مو", icon: Scissors },
-    { id: "library", href: "/face-shapes", label: "اطلس و تاریخچه", mobileLabel: "اطلس", icon: BookOpen },
+  const hideBeardArchive =
+    isChildUser(userProfile) ||
+    (userProfile?.gender ? userProfile.gender === "female" : stylePreference === "female");
+
+  const archiveLinks = [
+    { href: "/glasses-guide", label: "راهنمای عینک", desc: "فریم‌های منتخب و آرشیو", icon: Glasses },
+    { href: "/hairstyles", label: "مدل‌های مو", desc: "مدل‌های متناسب با فرم صورت", icon: Scissors },
+    ...(!hideBeardArchive
+      ? [{ href: "/beard-styles", label: "مدل‌های ریش", desc: "الگوهای ریش و خط‌اندازی", icon: Scissors }]
+      : []),
+    { href: "/face-shapes", label: "اطلس ۷ فرم صورت", desc: "مقایسه تصویری فرم‌ها", icon: BookOpen },
+    { href: "/history", label: "تاریخچه اسکن‌ها", desc: "نتایج ذخیره‌شده روی دستگاه", icon: FileBarChart2 },
   ];
 
-  // Admin Console tab ONLY appears after verified admin login
-  const navItems = adminToken
-    ? [
-        ...baseNavItems,
-        { id: "console" as const, href: "/admin", label: "کنسول ادمین", mobileLabel: "ادمین", icon: Terminal },
-      ]
-    : baseNavItems;
+  const isArchiveActive = activeTab === "glasses" || activeTab === "beards" || activeTab === "library";
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F5F1] text-[#161715]">
-      {/* Desktop Top Bar (Strict 3-zone contract) & Compact Mobile Top Bar */}
-      <header className="sticky top-0 z-30 h-[56px] md:h-[68px] bg-[#F6F5F1]/90 backdrop-blur-lg border-b border-[#E4E0D8]/90">
+      {/* Desktop Top Bar (Calm 3-zone header: Brand · 3 focused links · Install/New Scan) */}
+      <header className="sticky top-0 z-30 h-[56px] md:h-[68px] bg-[#F6F5F1]/92 backdrop-blur-lg border-b border-[#E4E0D8]/90">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
           {/* Zone 1: Brand mark + wordmark (5 rapid clicks/taps opens admin access cleanly without cluttering UI) */}
           <a
@@ -1052,53 +1050,115 @@ export default function App() {
             <span>رخ‌سنج</span>
           </a>
 
-          {/* Zone 2: Clean single-line text nav links (Desktop, crawlable real URLs) */}
+          {/* Zone 2: Calm 3-item Desktop Navigation */}
           <nav
             aria-label="ناوبری اصلی"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#555650]"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#555650] relative"
           >
-            {navItems.map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <a
-                  key={item.id}
-                  href={item.href}
-                  data-log-ignore={item.id === "console" ? "true" : undefined}
-                  aria-current={active ? "page" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (item.id === "library") {
-                      setLibrarySubTab("atlas");
-                      if (window.location.pathname !== "/face-shapes") {
-                        window.history.pushState({}, "", "/face-shapes");
-                      }
-                    } else if (item.id === "beards") {
-                      window.history.pushState(
-                        {},
-                        "",
-                        groomingSubTab === "hair" ? "/hairstyles" : "/beard-styles"
+            <a
+              href="/"
+              aria-current={activeTab === "scan" ? "page" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setArchiveMenuOpen(false);
+                applyRoutePath("/", true);
+              }}
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === "scan" ? "text-[#161715] font-semibold" : "hover:text-[#161715]"
+              }`}
+            >
+              اسکن چهره
+              {activeTab === "scan" && (
+                <span aria-hidden="true" className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#0F5C4D]" />
+              )}
+            </a>
+
+            <a
+              href="/report"
+              aria-current={activeTab === "report" ? "page" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setArchiveMenuOpen(false);
+                applyRoutePath("/report", true);
+              }}
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === "report" ? "text-[#161715] font-semibold" : "hover:text-[#161715]"
+              }`}
+            >
+              نتیجه من
+              {activeTab === "report" && (
+                <span aria-hidden="true" className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#0F5C4D]" />
+              )}
+            </a>
+
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={archiveMenuOpen}
+                onClick={() => setArchiveMenuOpen((v) => !v)}
+                className={`relative py-2 inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isArchiveActive ? "text-[#161715] font-semibold" : "hover:text-[#161715]"
+                }`}
+              >
+                <span>آرشیو مدل‌ها</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${archiveMenuOpen ? "rotate-180" : ""}`} />
+                {isArchiveActive && (
+                  <span aria-hidden="true" className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#0F5C4D]" />
+                )}
+              </button>
+
+              {archiveMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    aria-hidden="true"
+                    onClick={() => setArchiveMenuOpen(false)}
+                  />
+                  <div className="absolute top-full left-0 mt-2 w-64 rounded-2xl bg-white border border-[#E4E0D8] shadow-xl p-2 z-50 space-y-0.5">
+                    {archiveLinks.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setArchiveMenuOpen(false);
+                            applyRoutePath(item.href, true);
+                          }}
+                          className="flex items-start gap-2.5 p-2.5 rounded-xl hover:bg-[#F6F5F1] transition-colors cursor-pointer"
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-[#EDF4F2] text-[#0F5C4D] flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#161715]">{item.label}</div>
+                            <div className="text-[11px] text-[#75766F] truncate">{item.desc}</div>
+                          </div>
+                        </a>
                       );
-                    } else {
-                      window.history.pushState({}, "", item.href);
-                    }
-                    setActiveTab(item.id);
-                  }}
-                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? "text-[#161715] font-semibold"
-                      : "hover:text-[#161715]"
-                  }`}
-                >
-                  {item.label}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#0F5C4D]"
-                    />
-                  )}
-                </a>
-              );
-            })}
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {adminToken && (
+              <a
+                href="/admin"
+                data-log-ignore="true"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setArchiveMenuOpen(false);
+                  setActiveTab("console");
+                }}
+                className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === "console" ? "text-[#161715] font-semibold" : "hover:text-[#161715]"
+                }`}
+              >
+                ادمین
+              </a>
+            )}
           </nav>
 
           {/* Zone 3: Single primary action (Install Mobile App if not installed, else New Scan) */}
@@ -1343,6 +1403,8 @@ export default function App() {
             ) : (
               <ScanHistory
                 records={history}
+                manualShape={manualShape}
+                onOpenReport={() => applyRoutePath("/report", true)}
                 onSelectRecord={handleSelectHistoryRecord}
                 onDeleteRecord={handleDeleteHistory}
                 onClearAll={handleClearHistory}
@@ -1370,58 +1432,141 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar (Calm 3 focused actions) */}
       <nav
         aria-label="ناوبری موبایل"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-lg border-t border-[#E4E0D8] pb-safe shadow-[0_-4px_20px_-10px_rgba(22,23,21,0.1)]"
       >
-        <div className={`grid h-[60px] ${adminToken ? "grid-cols-6" : "grid-cols-5"}`}>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <a
-                key={item.id}
-                href={item.href}
-                data-log-ignore={item.id === "console" ? "true" : undefined}
-                aria-current={active ? "page" : undefined}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (item.id === "library") {
-                    setLibrarySubTab("atlas");
-                    if (window.location.pathname !== "/face-shapes") {
-                      window.history.pushState({}, "", "/face-shapes");
-                    }
-                  } else if (item.id === "beards") {
-                    window.history.pushState(
-                      {},
-                      "",
-                      groomingSubTab === "hair" ? "/hairstyles" : "/beard-styles"
-                    );
-                  } else {
-                    window.history.pushState({}, "", item.href);
-                  }
-                  setActiveTab(item.id);
-                }}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                  active ? "text-[#0F5C4D]" : "text-[#6B6D67]"
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#0F5C4D]"
-                  />
-                )}
-                <Icon className={`w-5 h-5 ${active ? "stroke-[2.3]" : "stroke-[1.75]"}`} />
-                <span className={`text-[11px] whitespace-nowrap ${active ? "font-semibold" : "font-medium"}`}>
-                  {item.mobileLabel}
-                </span>
-              </a>
-            );
-          })}
+        <div className={`grid h-[60px] ${adminToken ? "grid-cols-4" : "grid-cols-3"}`}>
+          <a
+            href="/"
+            aria-current={activeTab === "scan" ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              setArchiveMenuOpen(false);
+              applyRoutePath("/", true);
+            }}
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              activeTab === "scan" ? "text-[#0F5C4D]" : "text-[#6B6D67]"
+            }`}
+          >
+            {activeTab === "scan" && (
+              <span aria-hidden="true" className="absolute top-0 inset-x-5 h-[2.5px] rounded-b-full bg-[#0F5C4D]" />
+            )}
+            <Camera className={`w-5 h-5 ${activeTab === "scan" ? "stroke-[2.3]" : "stroke-[1.75]"}`} />
+            <span className={`text-[11px] whitespace-nowrap ${activeTab === "scan" ? "font-semibold" : "font-medium"}`}>
+              اسکن
+            </span>
+          </a>
+
+          <a
+            href="/report"
+            aria-current={activeTab === "report" ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              setArchiveMenuOpen(false);
+              applyRoutePath("/report", true);
+            }}
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              activeTab === "report" ? "text-[#0F5C4D]" : "text-[#6B6D67]"
+            }`}
+          >
+            {activeTab === "report" && (
+              <span aria-hidden="true" className="absolute top-0 inset-x-5 h-[2.5px] rounded-b-full bg-[#0F5C4D]" />
+            )}
+            <FileBarChart2 className={`w-5 h-5 ${activeTab === "report" ? "stroke-[2.3]" : "stroke-[1.75]"}`} />
+            <span className={`text-[11px] whitespace-nowrap ${activeTab === "report" ? "font-semibold" : "font-medium"}`}>
+              نتیجه من
+            </span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setArchiveMenuOpen(true)}
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              isArchiveActive ? "text-[#0F5C4D]" : "text-[#6B6D67]"
+            }`}
+          >
+            {isArchiveActive && (
+              <span aria-hidden="true" className="absolute top-0 inset-x-5 h-[2.5px] rounded-b-full bg-[#0F5C4D]" />
+            )}
+            <BookOpen className={`w-5 h-5 ${isArchiveActive ? "stroke-[2.3]" : "stroke-[1.75]"}`} />
+            <span className={`text-[11px] whitespace-nowrap ${isArchiveActive ? "font-semibold" : "font-medium"}`}>
+              آرشیو
+            </span>
+          </button>
+
+          {adminToken && (
+            <button
+              type="button"
+              data-log-ignore="true"
+              onClick={() => {
+                setArchiveMenuOpen(false);
+                setActiveTab("console");
+              }}
+              className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                activeTab === "console" ? "text-[#0F5C4D]" : "text-[#6B6D67]"
+              }`}
+            >
+              <Terminal className="w-5 h-5 stroke-[1.75]" />
+              <span className="text-[11px] font-medium whitespace-nowrap">ادمین</span>
+            </button>
+          )}
         </div>
       </nav>
+
+      {/* Mobile Archive Bottom Sheet */}
+      {archiveMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="آرشیو مدل‌ها"
+          className="md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end"
+          onClick={() => setArchiveMenuOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-white border-t border-[#E4E0D8] p-5 pb-safe space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-[#161715]">آرشیو مدل‌ها و راهنماها</h2>
+              <button
+                type="button"
+                aria-label="بستن"
+                onClick={() => setArchiveMenuOpen(false)}
+                className="w-9 h-9 rounded-xl bg-[#F3F1EC] flex items-center justify-center text-[#2D2F2B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {archiveLinks.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setArchiveMenuOpen(false);
+                      applyRoutePath(item.href, true);
+                    }}
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF9F6] hover:bg-[#F3F1EC] border border-[#ECE9E2] cursor-pointer"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-[#EDF4F2] text-[#0F5C4D] flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-[#161715]">{item.label}</div>
+                      <div className="text-[11px] text-[#75766F]">{item.desc}</div>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Admin Authentication Gate Modal */}
       <AdminAuthModal

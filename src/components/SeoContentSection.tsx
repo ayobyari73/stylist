@@ -71,10 +71,10 @@ export function SeoContentSection({ route, onNavigate }: SeoContentSectionProps)
 
       {/* Crawlable Internal Link Directory (Zero-Pill clean footer typography) */}
       <footer className="pt-2 space-y-5 text-xs sm:text-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <nav aria-label="راهنماهای تخصصی رخ‌سنج" className="space-y-2.5">
-            <div className="text-xs font-semibold text-[#75766F]">بخش‌های اصلی</div>
-            <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            <div className="text-xs font-semibold text-[#75766F]">آرشیو راهنماها</div>
+            <ul className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
               {SEO_FOOTER_GUIDE_LINKS.map((link) => {
                 const isActive = route.path === link.href;
                 return (
@@ -85,7 +85,7 @@ export function SeoContentSection({ route, onNavigate }: SeoContentSectionProps)
                         e.preventDefault();
                         onNavigate(link.href);
                       }}
-                      className={`inline-flex items-center min-h-[36px] transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center min-h-[34px] transition-colors whitespace-nowrap ${
                         isActive
                           ? "text-[#0F5C4D] font-semibold"
                           : "text-[#4A4C47] hover:text-[#161715] hover:underline"
@@ -101,7 +101,7 @@ export function SeoContentSection({ route, onNavigate }: SeoContentSectionProps)
 
           <nav aria-label="راهنمای فرم‌های صورت" className="space-y-2.5">
             <div className="text-xs font-semibold text-[#75766F]">راهنما بر اساس فرم صورت</div>
-            <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            <ul className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1">
               {SEO_FOOTER_SHAPE_LINKS.map((link) => {
                 const isActive = route.path === link.href;
                 return (
@@ -112,7 +112,7 @@ export function SeoContentSection({ route, onNavigate }: SeoContentSectionProps)
                         e.preventDefault();
                         onNavigate(link.href);
                       }}
-                      className={`inline-flex items-center min-h-[36px] transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center min-h-[34px] transition-colors whitespace-nowrap ${
                         isActive
                           ? "text-[#0F5C4D] font-semibold"
                           : "text-[#4A4C47] hover:text-[#161715] hover:underline"

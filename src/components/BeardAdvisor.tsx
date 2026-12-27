@@ -49,6 +49,7 @@ export function BeardAdvisor({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [compareKeys, setCompareKeys] = useState<BeardStyleKey[]>([]);
   const [detailItem, setDetailItem] = useState<BeardStyleCatalogItem | null>(null);
+  const [showFullArchive, setShowFullArchive] = useState(false);
 
   useEffect(() => {
     if (detectedShape) {
@@ -135,7 +136,7 @@ export function BeardAdvisor({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-l from-[#F6F5F1]/96 via-[#F6F5F1]/82 to-[#F6F5F1]/12"
+          className="absolute inset-0 bg-gradient-to-l from-[#F6F5F1]/97 via-[#F6F5F1]/92 to-[#F6F5F1]/80 sm:via-[#F6F5F1]/84 sm:to-[#F6F5F1]/18"
         />
         <div className="relative z-10 w-full p-5 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="max-w-xl">
@@ -376,7 +377,9 @@ export function BeardAdvisor({
                 کاتالوگ کامل مدل‌های ریش برای صورت {shapeMeta.nameFa}
               </h2>
               <p className="text-xs sm:text-sm text-[#575854] mt-1 tabular-nums">
-                نمایش {formatFaNumber(filteredList.length)} مدل از {formatFaNumber(BEARD_STYLES.length)} الگوی استاندارد
+                {showFullArchive || filteredList.length <= 3
+                  ? `نمایش ${formatFaNumber(filteredList.length)} مدل از ${formatFaNumber(BEARD_STYLES.length)} الگوی استاندارد`
+                  : `نمایش ۳ انتخاب برتر از ${formatFaNumber(filteredList.length)} مدل`}
               </p>
             </div>
 
@@ -499,9 +502,10 @@ export function BeardAdvisor({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-7">
-            {filteredList.map((beard) => {
+            {(showFullArchive ? filteredList : filteredList.slice(0, 3)).map((beard, idx) => {
               const score = getBeardMatchScore(beard, selectedShape);
-              const isTopPick = beard.bestFor.includes(selectedShape);
+              const isTopPick = !beard.avoidFor.includes(selectedShape) && idx === 0;
+              const isAltPick = !beard.avoidFor.includes(selectedShape) && (idx === 1 || idx === 2);
               const isAvoid = beard.avoidFor.includes(selectedShape);
               const isCompared = compareKeys.includes(beard.key);
               const benefitText = isAvoid
@@ -534,7 +538,7 @@ export function BeardAdvisor({
                                   : ""
                             }
                           >
-                            {isAvoid ? "کمتر مناسب" : isTopPick ? "پیشنهاد اول" : "گزینه مناسب"}
+                            {isAvoid ? "کمتر مناسب" : isTopPick ? "انتخاب اول" : isAltPick ? "جایگزین مناسب" : "آرشیو"}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{beard.lengthLabelFa}</span>
@@ -622,6 +626,20 @@ export function BeardAdvisor({
             })}
           </div>
         )}
+
+          {filteredList.length > 3 && (
+            <div className="pt-4 border-t border-[#ECE9E2] flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowFullArchive((v) => !v)}
+                className="min-h-[42px] px-5 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-[#161715] text-xs font-bold cursor-pointer transition-colors"
+              >
+                {showFullArchive
+                  ? "بستن آرشیو و نمایش فقط ۳ انتخاب برتر"
+                  : `مشاهده سایر مدل‌های آرشیو (${formatFaNumber(filteredList.length - 3)} مدل دیگر)`}
+              </button>
+            </div>
+          )}
 
         {/* Avoid Summary */}
         {showOnlyRecommended && avoidList.length > 0 && (

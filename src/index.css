@@ -72,7 +72,7 @@
   display: none;
 }
 
-/* Subtle atelier entrance animation */
+/* Subtle atelier entrance animation (uses backwards fill so transform never traps position: fixed modals) */
 @keyframes atelierFadeUp {
   from {
     opacity: 0;
@@ -80,12 +80,12 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .animate-atelier-in {
-  animation: atelierFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: atelierFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Gentle breathing pulse for scanner preview reticle */

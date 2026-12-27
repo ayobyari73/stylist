@@ -278,6 +278,7 @@ export function AnalysisReport({
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [tryOnFrameKey, setTryOnFrameKey] = useState<GlassesFrameKey | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  const [alternativesOpen, setAlternativesOpen] = useState<"glasses" | "beard" | "hair" | "style" | null>(null);
 
   // Save result with phone number
   const [phoneInput, setPhoneInput] = useState<string>(userProfile?.phone ?? "");
@@ -479,15 +480,21 @@ export function AnalysisReport({
         ];
 
   const canTryOn = Boolean(imageDataUrl && geometric?.keypoints);
-  const manualRefPhotos: Partial<Record<FaceShapeId, string>> = {
+  const femaleRefPhotos: Partial<Record<FaceShapeId, string>> = {
     oval: "/images/shape-oval.jpg",
     round: "/images/shape-round.jpg",
-    square: "/images/shape-square.jpg",
-    oblong: "/images/shape-oblong.jpg",
     heart: "/images/shape-heart.jpg",
     diamond: "/images/shape-diamond.jpg",
   };
-  const manualRefPhoto = manualRefPhotos[finalShapeId] ?? null;
+  const maleRefPhotos: Partial<Record<FaceShapeId, string>> = {
+    square: "/images/shape-square.jpg",
+    oblong: "/images/shape-oblong.jpg",
+  };
+  const manualRefPhoto = isChild
+    ? null
+    : effectiveGender === "female"
+      ? (femaleRefPhotos[finalShapeId] ?? null)
+      : (maleRefPhotos[finalShapeId] ?? null);
 
   const shareText = `${APP_SHARE_TAGLINE}\nفرم صورت من: ${shapeMeta.nameFa}\n۱. ${personalSteps[0].title}\n۲. ${personalSteps[1].title}\n۳. ${personalSteps[2].title}`;
   const shareUrl = typeof window !== "undefined" ? window.location.origin : "https://rokhsanj.ir";
@@ -793,218 +800,233 @@ export function AnalysisReport({
           </div>
         )}
 
-        {/* EXACT 3 PERSONALIZED OUTPUTS (SINGLE ROW, ZERO SCROLL) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {/* Step 1 Card: Eyewear */}
-          <article className="p-4 rounded-2xl bg-[#FBFBF9] border border-[#E4E0D8] flex flex-col justify-between gap-3 hover:border-[#0F5C4D]/45 transition-colors">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#A87F43]">
-                  {personalSteps[0].badge}
+        {/* Mobile swipe affordance hint */}
+        <div className="md:hidden flex items-center justify-between text-[11px] text-[#75766F] px-0.5">
+          <span>برای دیدن هر ۳ پیشنهاد به چپ بکشید</span>
+          <span className="font-semibold text-[#0F5C4D]">۳ انتخاب اختصاصی</span>
+        </div>
+
+        {/* EXACT 3 BOLD HERO SHOWCASE CARDS (Desktop 3-col · Mobile horizontal snap carousel) */}
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-3.5 pb-2 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible no-scrollbar">
+          {/* Card 1: Eyewear */}
+          <article className="w-[84vw] max-w-[320px] shrink-0 snap-center md:w-auto md:max-w-none rounded-2xl bg-[#FFFFFF] border border-[#E4E0D8] overflow-hidden flex flex-col justify-between hover:border-[#0F5C4D]/45 transition-colors shadow-xs">
+            <div>
+              <div className="relative h-36 bg-[#F2EFE9] flex items-center justify-center p-4">
+                <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-[#0F5C4D] text-white text-[10px] font-bold">
+                  انتخاب اول شما
                 </span>
-                <div className="px-2 py-1 rounded-lg bg-white border border-[#ECE9E2]">
-                  <GlassesDiagram frameKey={topFrameKey} active className="w-12 h-6" />
-                </div>
+                <span className="absolute bottom-2.5 left-3 text-[10px] font-semibold text-[#75766F]">
+                  {isChild ? "۰۱ · عینک کودک" : "۰۱ · عینک"}
+                </span>
+                <GlassesDiagram frameKey={topFrameKey} active className="w-40 h-20 sm:w-44 sm:h-24" />
               </div>
-              <h2 className="text-base font-extrabold text-[#161715] leading-snug">
-                {personalSteps[0].title}
-              </h2>
-              <p className="text-xs text-[#4A4C47] leading-relaxed">
-                <span className="font-bold text-[#0F5C4D]">چرا می‌آید؟ </span>
-                {personalSteps[0].fact}
-              </p>
+              <div className="p-4 space-y-2">
+                <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
+                  {personalSteps[0].title}
+                </h2>
+                <p className="text-xs sm:text-[13px] text-[#4A4C47] leading-relaxed">
+                  <span className="font-bold text-[#0F5C4D]">چرا می‌آید؟ </span>
+                  {personalSteps[0].fact}
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2 pt-1">
-              {canTryOn ? (
+            <div className="px-4 pb-4 flex items-center gap-2">
+              {canTryOn && (
                 <button
                   type="button"
                   onClick={() => setTryOnFrameKey(topFrameKey)}
-                  className="flex-1 min-h-[36px] px-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>تست روی عکس</span>
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onOpenGlassesAdvisor}
-                  className="flex-1 min-h-[36px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Glasses className="w-3.5 h-3.5" />
-                  <span>مدل‌های بیشتر</span>
-                </button>
               )}
-            </div>
-          </article>
-
-          {/* Step 2 Card: Beard (male adult) OR Hair (female / child) */}
-          <article className="p-4 rounded-2xl bg-[#FBFBF9] border border-[#E4E0D8] flex flex-col justify-between gap-3 hover:border-[#0F5C4D]/45 transition-colors">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#A87F43]">
-                  {personalSteps[1].badge}
-                </span>
-                <div className="p-1 rounded-lg bg-white border border-[#ECE9E2]">
-                  {!hideBeard && topBeardItem ? (
-                    <BeardDiagram styleKey={topBeardItem.key} active className="w-8 h-9" />
-                  ) : topHairItem ? (
-                    <HairDiagram styleKey={topHairItem.key} active className="w-8 h-9" />
-                  ) : (
-                    <Scissors className="w-5 h-5 text-[#0F5C4D]" />
-                  )}
-                </div>
-              </div>
-              <h2 className="text-base font-extrabold text-[#161715] leading-snug">
-                {personalSteps[1].title}
-              </h2>
-              <p className="text-xs text-[#4A4C47] leading-relaxed">
-                <span className="font-bold text-[#0F5C4D]">چرا می‌آید؟ </span>
-                {personalSteps[1].fact}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={!hideBeard ? onOpenBeardAdvisor : onOpenHairAdvisor || onOpenGlassesAdvisor}
-                className="flex-1 min-h-[36px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                onClick={() => setAlternativesOpen("glasses")}
+                className={`${canTryOn ? "" : "flex-1"} min-h-[40px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap`}
               >
+                <span>دیدن ۲ جایگزین</span>
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{!hideBeard ? "جزئیات ریش" : "مدل‌های بیشتر مو"}</span>
               </button>
             </div>
           </article>
 
-          {/* Step 3 Card: Hair (male adult) OR Brows/Neckline (female) OR Comfort/Privacy (child) */}
-          <article className="p-4 rounded-2xl bg-[#FBFBF9] border border-[#E4E0D8] flex flex-col justify-between gap-3 hover:border-[#0F5C4D]/45 transition-colors">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#A87F43]">
-                  {personalSteps[2].badge}
+          {/* Card 2: Beard (adult male) OR Hair (female / child) */}
+          <article className="w-[84vw] max-w-[320px] shrink-0 snap-center md:w-auto md:max-w-none rounded-2xl bg-[#FFFFFF] border border-[#E4E0D8] overflow-hidden flex flex-col justify-between hover:border-[#0F5C4D]/45 transition-colors shadow-xs">
+            <div>
+              <div className="relative h-36 bg-[#F2EFE9] flex items-center justify-center p-3">
+                <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-[#0F5C4D] text-white text-[10px] font-bold">
+                  انتخاب اول شما
                 </span>
-                <div className="p-1.5 rounded-lg bg-white border border-[#ECE9E2]">
-                  {isChild ? (
-                    <ShieldCheck className="w-5 h-5 text-[#0F5C4D]" />
-                  ) : effectiveGender === "female" ? (
-                    <Shirt className="w-5 h-5 text-[#0F5C4D]" />
-                  ) : topHairItem ? (
-                    <HairDiagram styleKey={topHairItem.key} active className="w-8 h-9" />
-                  ) : (
-                    <Sparkles className="w-5 h-5 text-[#0F5C4D]" />
-                  )}
-                </div>
+                <span className="absolute bottom-2.5 left-3 text-[10px] font-semibold text-[#75766F]">
+                  {!hideBeard ? "۰۲ · مدل ریش" : "۰۲ · مدل مو"}
+                </span>
+                {!hideBeard && topBeardItem ? (
+                  <BeardDiagram styleKey={topBeardItem.key} active className="w-24 h-28" />
+                ) : topHairItem ? (
+                  <HairDiagram styleKey={topHairItem.key} active className="w-24 h-28" />
+                ) : (
+                  <Scissors className="w-12 h-12 text-[#0F5C4D]" />
+                )}
               </div>
-              <h2 className="text-base font-extrabold text-[#161715] leading-snug">
-                {personalSteps[2].title}
-              </h2>
-              <p className="text-xs text-[#4A4C47] leading-relaxed">
-                <span className="font-bold text-[#0F5C4D]">
-                  {isChild ? "نکته مهم: " : "چرا می‌آید؟ "}
-                </span>
-                {personalSteps[2].fact}
-              </p>
+              <div className="p-4 space-y-2">
+                <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
+                  {personalSteps[1].title}
+                </h2>
+                <p className="text-xs sm:text-[13px] text-[#4A4C47] leading-relaxed">
+                  <span className="font-bold text-[#0F5C4D]">چرا می‌آید؟ </span>
+                  {personalSteps[1].fact}
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2 pt-1">
+            <div className="px-4 pb-4">
               <button
                 type="button"
-                onClick={() => {
-                  if (isChild || effectiveGender === "female") {
-                    setShowDetails(true);
-                    setRecTab("style");
-                  } else {
-                    (onOpenHairAdvisor || onOpenBeardAdvisor)();
-                  }
-                }}
-                className="flex-1 min-h-[36px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                onClick={() => setAlternativesOpen(!hideBeard ? "beard" : "hair")}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{isChild ? "راهنمای والدین" : effectiveGender === "female" ? "مشاهده کامل استایل" : "مدل‌های بیشتر مو"}</span>
+                <span>دیدن ۲ جایگزین</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </article>
+
+          {/* Card 3: Hair (adult male) OR Brows/Neckline (female) OR Comfort/Privacy (child) */}
+          <article className="w-[84vw] max-w-[320px] shrink-0 snap-center md:w-auto md:max-w-none rounded-2xl bg-[#FFFFFF] border border-[#E4E0D8] overflow-hidden flex flex-col justify-between hover:border-[#0F5C4D]/45 transition-colors shadow-xs">
+            <div>
+              <div className="relative h-36 bg-[#F2EFE9] flex items-center justify-center p-3">
+                <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-[#A87F43] text-white text-[10px] font-bold">
+                  {isChild ? "ایمنی کودک" : "انتخاب اول شما"}
+                </span>
+                <span className="absolute bottom-2.5 left-3 text-[10px] font-semibold text-[#75766F]">
+                  {isChild ? "۰۳ · راحتی" : effectiveGender === "female" ? "۰۳ · یقه و ابرو" : "۰۳ · مدل مو"}
+                </span>
+                {isChild ? (
+                  <div className="w-20 h-20 rounded-3xl bg-white border border-[#E4E0D8] shadow-xs flex items-center justify-center">
+                    <ShieldCheck className="w-10 h-10 text-[#0F5C4D]" />
+                  </div>
+                ) : effectiveGender === "female" ? (
+                  <div className="w-20 h-20 rounded-3xl bg-white border border-[#E4E0D8] shadow-xs flex items-center justify-center">
+                    <Shirt className="w-10 h-10 text-[#0F5C4D]" />
+                  </div>
+                ) : topHairItem ? (
+                  <HairDiagram styleKey={topHairItem.key} active className="w-24 h-28" />
+                ) : (
+                  <Sparkles className="w-12 h-12 text-[#0F5C4D]" />
+                )}
+              </div>
+              <div className="p-4 space-y-2">
+                <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
+                  {personalSteps[2].title}
+                </h2>
+                <p className="text-xs sm:text-[13px] text-[#4A4C47] leading-relaxed">
+                  <span className="font-bold text-[#0F5C4D]">
+                    {isChild ? "نکته مهم: " : "چرا می‌آید؟ "}
+                  </span>
+                  {personalSteps[2].fact}
+                </p>
+              </div>
+            </div>
+            <div className="px-4 pb-4">
+              <button
+                type="button"
+                onClick={() => setAlternativesOpen(isChild || effectiveGender === "female" ? "style" : "hair")}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <span>{isChild ? "مشاهده نکات والدین" : "دیدن ۲ جایگزین"}</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
               </button>
             </div>
           </article>
         </div>
 
-        {/* Compact Save-Phone + Share Card + Feedback + Telegram Channel Strip */}
-        <div className="pt-3 border-t border-[#EFEFEA] grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          {/* Save Result with Phone Number */}
+        {/* ROW 1 (Primary Retention): Save Phone + Share Card + Download PNG */}
+        <div className="pt-4 border-t border-[#EFEFEA] grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
           <form
             onSubmit={handleSavePhoneSubmit}
-            className="lg:col-span-6 p-3 rounded-2xl bg-[#F6F5F1] border border-[#E4E0D8] flex flex-col justify-center gap-2"
+            className="lg:col-span-7 flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-2xl bg-[#F6F5F1] border border-[#E4E0D8]"
             noValidate
           >
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-[#161715] inline-flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-[#0F5C4D]" />
-                <span>ذخیره نتیجه اختصاصی با شماره تلفن</span>
+            <div className="flex items-center gap-2 px-1.5 shrink-0">
+              <Phone className="w-4 h-4 text-[#0F5C4D] shrink-0" />
+              <span className="text-xs font-bold text-[#161715] whitespace-nowrap">
+                ذخیره با شماره
               </span>
-              {(phoneStatus === "saved" || phoneStatus === "offline_saved") && (
-                <span className="text-[11px] font-bold text-[#0F5C4D] inline-flex items-center gap-1">
-                  <Check className="w-3 h-3" />
-                  {phoneStatus === "saved" ? "ذخیره شد" : "ذخیره محلی شد"}
-                </span>
-              )}
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="tel"
-                inputMode="tel"
-                dir="ltr"
-                value={phoneInput}
-                onChange={(e) => {
-                  setPhoneInput(e.target.value);
-                  if (phoneError) setPhoneError(null);
-                  if (phoneStatus === "saved" || phoneStatus === "offline_saved" || phoneStatus === "error") {
-                    setPhoneStatus("idle");
-                  }
-                }}
-                placeholder="09123456789"
-                className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl bg-white border border-[#DFDBD2] focus:border-[#0F5C4D] text-xs sm:text-sm text-left outline-none tabular-nums"
-              />
-              <button
-                type="submit"
-                disabled={phoneStatus === "saving"}
-                className="shrink-0 min-h-[40px] px-4 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-              >
-                {phoneStatus === "saving" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                <span>{phoneStatus === "saved" ? "به‌روزرسانی" : "ذخیره نتیجه"}</span>
-              </button>
-            </div>
-            {phoneError && <div className="text-[11px] text-[#991B1B] font-medium">{phoneError}</div>}
+            <input
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              value={phoneInput}
+              onChange={(e) => {
+                setPhoneInput(e.target.value);
+                if (phoneError) setPhoneError(null);
+                if (phoneStatus === "saved" || phoneStatus === "offline_saved" || phoneStatus === "error") {
+                  setPhoneStatus("idle");
+                }
+              }}
+              placeholder="09123456789"
+              className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl bg-white border border-[#DFDBD2] focus:border-[#0F5C4D] text-sm text-left outline-none tabular-nums"
+            />
+            <button
+              type="submit"
+              disabled={phoneStatus === "saving"}
+              className="shrink-0 min-h-[40px] px-4 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              {phoneStatus === "saving" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : phoneStatus === "saved" || phoneStatus === "offline_saved" ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : null}
+              <span>
+                {phoneStatus === "saved"
+                  ? "ذخیره شد"
+                  : phoneStatus === "offline_saved"
+                    ? "ذخیره محلی شد"
+                    : "ذخیره نتیجه"}
+              </span>
+            </button>
           </form>
 
-          {/* Share, Download PNG, Feedback & Telegram Channel */}
-          <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="lg:col-span-5 grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={handleShareCard}
               disabled={sharingCard}
-              className="min-h-[48px] px-3 rounded-2xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+              className="min-h-[48px] px-4 rounded-2xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               {sharingCard ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
-              <span>اشتراک‌گذاری</span>
+              <span>اشتراک‌گذاری کارت</span>
             </button>
 
             <button
               type="button"
               onClick={handleDownloadCard}
               disabled={downloadingCard}
-              className="min-h-[48px] px-3 rounded-2xl bg-white hover:bg-[#F3F1EC] border border-[#E4E0D8] text-[#161715] text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+              className="min-h-[48px] px-4 rounded-2xl bg-white hover:bg-[#F3F1EC] border border-[#E4E0D8] text-[#161715] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               {downloadingCard ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4 text-[#0F5C4D]" />}
-              <span>دانلود کارت</span>
+              <span>دانلود PNG</span>
             </button>
+          </div>
+        </div>
+        {phoneError && <div className="text-xs text-[#991B1B] font-medium -mt-2 px-1">{phoneError}</div>}
 
+        {/* ROW 2 (Quiet Secondary): Feedback · Telegram Channel · Copy Summary · Geometric Details */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 setFeedbackOpen(true);
                 if (feedbackStatus === "sent") setFeedbackStatus("idle");
               }}
-              className="min-h-[48px] px-3 rounded-2xl bg-white hover:bg-[#F3F1EC] border border-[#E4E0D8] text-[#161715] text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+              className="min-h-[36px] px-3 rounded-xl hover:bg-[#F3F1EC] text-[#555650] hover:text-[#161715] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <MessageSquareHeart className="w-4 h-4 text-[#A87F43]" />
+              <MessageSquareHeart className="w-3.5 h-3.5 text-[#A87F43]" />
               <span>ثبت نظر</span>
             </button>
-
             <a
               href={TELEGRAM_CHANNEL_URL}
               target="_blank"
@@ -1017,45 +1039,37 @@ export function AnalysisReport({
                   details: TELEGRAM_CHANNEL_HANDLE,
                 })
               }
-              className="min-h-[48px] px-3 rounded-2xl bg-[#EDF4F2] hover:bg-[#DCEBE6] border border-[#CBE0D9] text-[#0F5C4D] text-xs font-bold flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+              className="min-h-[36px] px-3 rounded-xl hover:bg-[#EDF4F2] text-[#0F5C4D] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Send className="w-4 h-4" />
-              <span>کانال تلگرام</span>
+              <Send className="w-3.5 h-3.5" />
+              <span>کانال تلگرام ({TELEGRAM_CHANNEL_HANDLE})</span>
             </a>
+            <button
+              type="button"
+              onClick={handleCopyAllSummary}
+              className="min-h-[36px] px-3 rounded-xl hover:bg-[#F3F1EC] text-[#555650] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {copiedAllSummary ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#0F5C4D]" />
+                  <span className="text-[#0F5C4D]">کپی شد</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>کپی خلاصه</span>
+                </>
+              )}
+            </button>
           </div>
-        </div>
 
-        {/* Collapsible Details Toggle (Keeps main screen compact!) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
             onClick={() => setShowDetails((v) => !v)}
-            className="min-h-[40px] px-3.5 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-[#2D2F2B] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="min-h-[36px] px-3 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-[#2D2F2B] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            {showDetails ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            <span>
-              {showDetails
-                ? "بستن جزئیات هندسی و سایر مدل‌ها"
-                : "مشاهده جزئیات کامل هندسی، اندازه‌گیری‌ها و سایر مدل‌ها"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCopyAllSummary}
-            className="min-h-[38px] px-3 rounded-xl hover:bg-[#F3F1EC] text-[#555650] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            {copiedAllSummary ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-[#0F5C4D]" />
-                <span className="text-[#0F5C4D]">متن خلاصه کپی شد</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>کپی متن خلاصه</span>
-              </>
-            )}
+            {showDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            <span>{showDetails ? "بستن تحلیل هندسی" : "چرا این فرم تشخیص داده شد؟"}</span>
           </button>
         </div>
       </section>
@@ -1134,7 +1148,7 @@ export function AnalysisReport({
       {/* Anthropometric Breakdown + 7-Shape Scores */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
         {/* Measured Proportions */}
-        <section className="lg:col-span-7 atelier-card rounded-3xl p-5 sm:p-7">
+        <section className={`${rankedScores.length > 0 ? "lg:col-span-7" : "lg:col-span-12"} atelier-card rounded-3xl p-5 sm:p-7`}>
           <div className="flex items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-lg font-bold text-[#141513]">
@@ -1227,430 +1241,233 @@ export function AnalysisReport({
           )}
         </section>
 
-        {/* 7-Shape Similarity Ranking */}
-        <section className="lg:col-span-5 atelier-card rounded-3xl p-5 sm:p-7">
-          <h2 className="text-lg font-bold text-[#141513] mb-1">
-            میزان تطابق با ۷ فرم استاندارد
-          </h2>
-          <p className="text-xs text-[#6B6D67] mb-6">
-            مقایسه نزدیکی هندسی چهره شما با تمام فرم‌های اصلی
-          </p>
+        {/* 7-Shape Similarity Ranking (Only rendered when camera/AI scores exist) */}
+        {rankedScores.length > 0 && (
+          <section className="lg:col-span-5 atelier-card rounded-3xl p-5 sm:p-7">
+            <h2 className="text-lg font-bold text-[#141513] mb-1">
+              میزان تطابق با ۷ فرم استاندارد
+            </h2>
+            <p className="text-xs text-[#6B6D67] mb-6">
+              مقایسه نزدیکی هندسی چهره شما با تمام فرم‌های اصلی
+            </p>
 
-          <div className="space-y-3.5">
-            {rankedScores.map((item, idx) => {
-              const meta = FACE_SHAPES[item.shape];
-              if (!meta) return null;
-              const isTop = idx === 0;
-              return (
-                <div key={item.shape} className="flex items-center gap-3">
-                  <div className="w-28 shrink-0 text-sm font-medium text-[#141513] truncate">
-                    {meta.nameFa}
-                  </div>
-                  <div className="flex-1 h-2 rounded-full bg-[#EFEFEA] overflow-hidden">
+            <div className="space-y-3.5">
+              {rankedScores.map((item, idx) => {
+                const meta = FACE_SHAPES[item.shape];
+                if (!meta) return null;
+                const isTop = idx === 0;
+                return (
+                  <div key={item.shape} className="flex items-center gap-3">
+                    <div className="w-28 shrink-0 text-sm font-medium text-[#141513] truncate">
+                      {meta.nameFa}
+                    </div>
+                    <div className="flex-1 h-2 rounded-full bg-[#EFEFEA] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isTop ? "bg-[#0F5C4D]" : "bg-[#B8BAB3]"
+                        }`}
+                        style={{ width: `${Math.max(4, Math.min(100, item.score))}%` }}
+                      />
+                    </div>
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isTop ? "bg-[#0F5C4D]" : "bg-[#B8BAB3]"
+                      className={`w-10 text-left text-xs font-mono tabular-nums shrink-0 ${
+                        isTop ? "font-bold text-[#0F5C4D]" : "text-[#575854]"
                       }`}
-                      style={{ width: `${Math.max(4, Math.min(100, item.score))}%` }}
-                    />
+                    >
+                      {formatFaNumber(item.score)}٪
+                    </div>
                   </div>
-                  <div
-                    className={`w-10 text-left text-xs font-mono tabular-nums shrink-0 ${
-                      isTop ? "font-bold text-[#0F5C4D]" : "text-[#575854]"
-                    }`}
-                  >
-                    {formatFaNumber(item.score)}٪
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
 
-      {/* Unified Tabbed Personalized Recommendations Hub */}
-      <section className="atelier-card rounded-3xl p-5 sm:p-8 space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#EFEFEA]">
+      {/* Concise Practical Notes (Zero duplicate 18-card catalog inside report!) */}
+      <section className="atelier-card rounded-3xl p-5 sm:p-7 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#141513]">
-              پیشنهادهای اختصاصی برای فرم صورت {shapeMeta.nameFa}
+            <h2 className="text-base sm:text-lg font-bold text-[#141513]">
+              یادداشت کوتاه برای {isChild ? "والدین و عینک‌ساز" : "آرایشگر و عینک‌ساز"}
             </h2>
-            <p className="text-xs sm:text-sm text-[#575854] mt-1">
-              تنظیم‌شده بر اساس عرض گونه‌ها، خط فک و تناسبات چهره شما
+            <p className="text-xs text-[#6B6D67] mt-0.5">
+              کپی مستقیم نکات فنی بدون شلوغی اضافه
             </p>
           </div>
-
-          {/* Style Mode Switcher */}
-          <div
-            role="radiogroup"
-            aria-label="تغییر سبک پیشنهادها"
-            className="grid grid-cols-3 gap-1 p-1 bg-[#F2F2EE] rounded-xl shrink-0"
-          >
-            {(
-              [
-                { id: "neutral", label: "عمومی" },
-                { id: "female", label: "زنانه" },
-                { id: "male", label: "مردانه" },
-              ] as const
-            ).map((opt) => {
-              const active = stylePreference === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={isAnalyzingAi}
-                  onClick={() => onChangeStyleAndReanalyze(opt.id)}
-                  className={`min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
-                    active
-                      ? "bg-white text-[#141513] shadow-xs"
-                      : "text-[#575854] hover:text-[#141513]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Clean Underline Tab Switcher */}
-        <div
-          role="tablist"
-          aria-label="بخش‌های پیشنهاد استایل"
-          className="flex items-center gap-2 sm:gap-6 border-b border-[#EFEFEA] overflow-x-auto"
-        >
-          {recTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = recTab === tab.id;
-            return (
+          <div className="flex flex-wrap items-center gap-2">
+            {!hideBeard && aiBeardGuide?.barberSummary && (
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setRecTab(tab.id)}
-                className={`min-h-[46px] px-2 sm:px-3 pb-3 -mb-px border-b-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? "border-[#0F5C4D] text-[#141513]"
-                    : "border-transparent text-[#575854] hover:text-[#141513]"
-                }`}
+                onClick={() => handleCopyBarberNote(aiBeardGuide.barberSummary)}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-xs font-semibold text-[#161715] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Icon className={`w-4 h-4 ${active ? "text-[#0F5C4D]" : "text-[#6B6D67]"}`} />
-                <span>{tab.label}</span>
+                {copiedBarber ? <Check className="w-3.5 h-3.5 text-[#0F5C4D]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedBarber ? "یادداشت آرایشگر کپی شد" : "کپی برای آرایشگر"}</span>
               </button>
-            );
-          })}
+            )}
+            {aiGlassesGuide?.opticianSummary && (
+              <button
+                type="button"
+                onClick={() => handleCopyOpticianNote(aiGlassesGuide.opticianSummary)}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-xs font-semibold text-[#161715] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedOptician ? <Check className="w-3.5 h-3.5 text-[#0F5C4D]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedOptician ? "یادداشت عینک‌ساز کپی شد" : "کپی برای عینک‌ساز"}</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Tab Panel 1: Beard Recommendations (adult male only) */}
-        {recTab === "beard" && !hideBeard && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-semibold text-[#0F5C4D]">
-                {aiBeardGuide
-                  ? "نسخه اختصاصی مدل ریش بر اساس تصویر و زوایای فک شما"
-                  : `مدل‌های ریش متناسب با فرم صورت ${shapeMeta.nameFa}`}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {aiBeardGuide?.barberSummary && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopyBarberNote(aiBeardGuide.barberSummary)}
-                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    {copiedBarber ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#0F5C4D]" />
-                        <span>کپی شد</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>کپی راهنمای آرایشگر</span>
-                      </>
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onOpenBeardAdvisor}
-                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E5E0] hover:bg-[#F7F7F5] text-[#0F5C4D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>مشاهده همه مدل‌های ریش</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {aiBeardGuide?.barberSummary && (
-              <div className="p-4 rounded-2xl bg-[#F7F7F5] text-sm text-[#2D2F2B] leading-relaxed">
-                <span className="font-semibold text-[#141513]">دستورالعمل کوتاه برای آرایشگر: </span>
-                {aiBeardGuide.barberSummary}
-              </div>
-            )}
-
-            {aiBeardGuide && aiBeardGuide.recommendedBeards.length > 0 ? (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {aiBeardGuide.recommendedBeards.map((beard, idx) => (
-                    <article
-                      key={`${beard.styleKey}-${idx}`}
-                      className="flex items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
-                    >
-                      <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
-                        <BeardDiagram
-                          styleKey={beard.styleKey}
-                          active={idx === 0}
-                          className="w-16 h-22 sm:w-18 sm:h-24"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <h3 className="text-base font-bold text-[#141513]">{beard.name}</h3>
-                          <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] shrink-0">
-                            تناسب {formatFaNumber(beard.matchPercent)}٪
-                          </span>
-                        </div>
-                        <p className="text-sm text-[#3F413C] leading-relaxed">{beard.whyItWorks}</p>
-                        <div className="text-xs text-[#575854] space-y-1 pt-1 leading-relaxed">
-                          <div>
-                            <span className="font-semibold text-[#141513]">اندازه اصلاح: </span>
-                            {beard.trimSpec}
-                          </div>
-                          <div>
-                            <span className="font-semibold text-[#141513]">خط گونه و گردن: </span>
-                            {beard.cheekAndNeckLine}
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-
-                {aiBeardGuide.avoidBeards.length > 0 && (
-                  <div className="pt-4 border-t border-[#EFEFEA]">
-                    <div className="text-xs font-semibold text-[#6B6D67] mb-3">
-                      مدل‌های ریشی که کمتر پیشنهاد می‌شوند
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                      {aiBeardGuide.avoidBeards.map((avoid, idx) => (
-                        <div key={idx} className="flex items-start gap-2.5 text-sm text-[#575854]">
-                          <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
-                          <div>
-                            <span className="font-semibold text-[#2D2F2B]">{avoid.name}: </span>
-                            <span>{avoid.reason}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {fallbackBeards.recommended.slice(0, 4).map((beard, idx) => (
-                  <article
-                    key={beard.key}
-                    className="flex items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
-                  >
-                    <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
-                      <BeardDiagram
-                        styleKey={beard.key}
-                        active={idx === 0}
-                        className="w-16 h-22 sm:w-18 sm:h-24"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="text-xs text-[#575854]">{beard.lengthLabelFa}</div>
-                      <h3 className="text-base font-bold text-[#141513]">{beard.nameFa}</h3>
-                      <p className="text-sm text-[#3F413C] leading-relaxed">
-                        {beard.shapeBenefit[finalShapeId] || beard.description}
-                      </p>
-                      <div className="text-xs text-[#575854] pt-1">
-                        گونه‌ها: {beard.cheeksMm} · چانه: {beard.chinMm}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-[#3F413C]">
+          <div className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-1.5">
+            <div className="font-bold text-[#161715]">نکته فریم عینک</div>
+            <p className="leading-relaxed">
+              {isChild
+                ? "عرض لنز ۴۰ تا ۴۶ میلی‌متر، لولاهای انعطاف‌پذیر و پد بینی نرم تا در حرکت و بازی روی صورت سر نخورد."
+                : aiGlassesGuide?.opticianSummary || topFrameTip || "هم‌عرض با گونه‌ها و متعادل‌کننده خط فک."}
+            </p>
           </div>
-        )}
-
-        {/* Tab Panel 2: Eyewear Recommendations */}
-        {recTab === "glasses" && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-semibold text-[#0F5C4D]">
-                {aiGlassesGuide
-                  ? "پیشنهاد اختصاصی فریم عینک بر اساس عرض گونه‌ها و خط ابرو"
-                  : `فریم‌های عینک متناسب با فرم صورت ${shapeMeta.nameFa}`}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {aiGlassesGuide?.opticianSummary && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopyOpticianNote(aiGlassesGuide.opticianSummary)}
-                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F2F2EE] hover:bg-[#E7E7E1] text-[#141513] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    {copiedOptician ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#0F5C4D]" />
-                        <span>کپی شد</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>کپی راهنمای عینک‌سازی</span>
-                      </>
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onOpenGlassesAdvisor}
-                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E5E0] hover:bg-[#F7F7F5] text-[#0F5C4D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>راهنمای کامل عینک</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-              </div>
+          <div className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-1.5">
+            <div className="font-bold text-[#161715]">
+              {isChild ? "حریم خصوصی کودک" : "مدل‌هایی که کمتر پیشنهاد می‌شوند"}
             </div>
-
-            {aiGlassesGuide?.opticianSummary && (
-              <div className="p-4 rounded-2xl bg-[#F7F7F5] text-sm text-[#2D2F2B] leading-relaxed">
-                <span className="font-semibold text-[#141513]">خلاصه برای عینک‌سازی: </span>
-                {aiGlassesGuide.opticianSummary}
-              </div>
-            )}
-
-            {aiGlassesGuide && aiGlassesGuide.recommendedFrames.length > 0 ? (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {aiGlassesGuide.recommendedFrames.map((frame, idx) => (
-                    <article
-                      key={`${frame.frameKey}-${idx}`}
-                      className="flex flex-col sm:flex-row items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
-                    >
-                      <div className="shrink-0 p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] w-full sm:w-28 flex items-center justify-center">
-                        <GlassesDiagram
-                          frameKey={frame.frameKey}
-                          active={idx === 0}
-                          className="w-24 h-14"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <h3 className="text-base font-bold text-[#141513]">{frame.name}</h3>
-                          <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] shrink-0">
-                            تناسب {formatFaNumber(frame.matchPercent)}٪
-                          </span>
-                        </div>
-                        <div className="text-xs text-[#575854]">{frame.usageType}</div>
-                        <p className="text-sm text-[#3F413C] leading-relaxed">{frame.whyItWorks}</p>
-                        <div className="text-xs text-[#575854] pt-1 leading-relaxed">
-                          <span className="font-semibold text-[#141513]">سایز و پل بینی: </span>
-                          {frame.sizeAndBridgeTip}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-
-                {aiGlassesGuide.avoidFrames.length > 0 && (
-                  <div className="pt-4 border-t border-[#EFEFEA]">
-                    <div className="text-xs font-semibold text-[#6B6D67] mb-3">
-                      فریم‌هایی که کمتر پیشنهاد می‌شوند
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                      {aiGlassesGuide.avoidFrames.map((avoid, idx) => (
-                        <div key={idx} className="flex items-start gap-2.5 text-sm text-[#575854]">
-                          <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
-                          <div>
-                            <span className="font-semibold text-[#2D2F2B]">{avoid.name}: </span>
-                            <span>{avoid.reason}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {fallbackFrames.recommended.slice(0, 4).map((frame, idx) => (
-                  <article
-                    key={frame.key}
-                    className="flex flex-col sm:flex-row items-start gap-4 pb-5 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
-                  >
-                    <div className="shrink-0 p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] w-full sm:w-28 flex items-center justify-center">
-                      <GlassesDiagram
-                        frameKey={frame.key}
-                        active={idx === 0}
-                        className="w-24 h-14"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="text-xs text-[#575854]">
-                        {isChild ? "عینک ایمن و سبک کودک" : frame.usageLabelFa}
-                      </div>
-                      <h3 className="text-base font-bold text-[#141513]">{frame.nameFa}</h3>
-                      <p className="text-sm text-[#3F413C] leading-relaxed">
-                        {frame.shapeBenefit[finalShapeId] || frame.description}
-                      </p>
-                      <div className="text-xs text-[#575854] pt-1">
-                        {isChild
-                          ? "سایز کودک: عرض عدسی ۴۰ تا ۴۶ میلی‌متر · دسته منعطف و سبک"
-                          : frame.lensSizeGuide}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+            <p className="leading-relaxed">
+              {isChild
+                ? "تصویر کودک روی سرور ذخیره نمی‌شود و هیچ پیشنهاد آرایش یا ریشی نمایش داده نمی‌شود."
+                : resolvedStyling.hairstylesAvoid[0] || "مدل‌هایی که توازن طبیعی عرض پیشانی و فک را بر هم می‌زنند."}
+            </p>
           </div>
-        )}
+        </div>
 
-        {/* Tab Panel 3: Hair & Overall Styling Blueprint (AI or immediate geometric fallback) */}
-        {recTab === "style" && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-semibold text-[#0F5C4D]">
-                {aiAnalysis?.styling
-                  ? "پیشنهاد اختصاصی مدل مو، اکسسوری و یقه لباس بر اساس تحلیل ترکیبی"
-                  : `پیشنهادهای مدل مو، اکسسوری و یقه لباس بر اساس تشخیص هندسی فرم ${shapeMeta.nameFa}`}
+        <div className="pt-3 border-t border-[#EFEFEA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#75766F]">
+          <span>فقط برای بررسی مرجع:</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={onOpenGlassesAdvisor} className="font-semibold text-[#0F5C4D] hover:underline cursor-pointer">
+              آرشیو عینک
+            </button>
+            {!hideBeard && (
+              <button type="button" onClick={onOpenBeardAdvisor} className="font-semibold text-[#0F5C4D] hover:underline cursor-pointer">
+                آرشیو ریش
+              </button>
+            )}
+            <button type="button" onClick={onOpenHairAdvisor || onOpenGlassesAdvisor} className="font-semibold text-[#0F5C4D] hover:underline cursor-pointer">
+              آرشیو مو
+            </button>
+          </div>
+        </div>
+      </section>
+      </div>
+      )}
+
+      {/* Curated In-Page "2 Alternatives" Sheet (Never dumps user into an 18-item catalog!) */}
+      {alternativesOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="۲ جایگزین منتخب"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setAlternativesOpen(null)}
+        >
+          <div
+            className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white border border-[#E4E0D8] p-5 sm:p-6 pb-safe space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold text-[#0F5C4D] mb-0.5">
+                  مخصوص فرم صورت {shapeMeta.nameFa}
+                </div>
+                <h2 className="text-lg font-extrabold text-[#161715]">
+                  {alternativesOpen === "glasses"
+                    ? "۲ جایگزین دیگر عینک"
+                    : alternativesOpen === "beard"
+                      ? "۲ جایگزین دیگر مدل ریش"
+                      : alternativesOpen === "hair"
+                        ? "۲ جایگزین دیگر مدل مو"
+                        : isChild
+                          ? "نکات ایمنی و راحتی برای والدین"
+                          : "۲ پیشنهاد دیگر یقه و اکسسوری"}
+                </h2>
               </div>
-              {onOpenHairAdvisor && (
-                <button
-                  type="button"
-                  onClick={onOpenHairAdvisor}
-                  className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E5E0] hover:bg-[#F7F7F5] text-[#0F5C4D] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>مشاهده همه مدل‌های مو</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-              )}
+              <button
+                type="button"
+                aria-label="بستن"
+                onClick={() => setAlternativesOpen(null)}
+                className="w-9 h-9 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] flex items-center justify-center text-[#2D2F2B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            {fallbackHairstyles.recommended.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pb-6 border-b border-[#EFEFEA]">
-                {fallbackHairstyles.recommended.slice(0, 4).map((hair, idx) => (
-                  <article key={hair.key} className="flex items-start gap-3.5">
-                    <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
-                      <HairDiagram
-                        styleKey={hair.key}
-                        active={idx === 0}
-                        className="w-14 h-20"
-                      />
+            {alternativesOpen === "glasses" && (
+              <div className="space-y-3">
+                {fallbackFrames.recommended.slice(1, 3).map((frame) => (
+                  <article key={frame.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-center gap-4">
+                    <div className="w-24 h-14 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1.5">
+                      <GlassesDiagram frameKey={frame.key} active className="w-20 h-11" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-xs text-[#575854]">
-                        {hair.lengthLabelFa} · {hair.texturesLabelFa}
+                      <div className="text-[11px] font-semibold text-[#A87F43]">جایگزین مناسب</div>
+                      <h3 className="text-sm font-extrabold text-[#161715]">{frame.nameFa}</h3>
+                      <p className="text-xs text-[#4A4C47] leading-relaxed">
+                        {frame.shapeBenefit[finalShapeId] || frame.description}
+                      </p>
+                      <div className="text-[11px] text-[#75766F]">
+                        {isChild ? "سایز کودک: ۴۰ تا ۴۶ میلی‌متر · دسته منعطف" : frame.lensSizeGuide}
                       </div>
-                      <h3 className="text-sm sm:text-base font-bold text-[#141513]">{hair.nameFa}</h3>
-                      <p className="text-xs sm:text-sm text-[#3F413C] leading-relaxed">
+                      {canTryOn && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlternativesOpen(null);
+                            setTryOnFrameKey(frame.key);
+                          }}
+                          className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#0F5C4D] hover:underline cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>تست روی عکس</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {alternativesOpen === "beard" && !hideBeard && (
+              <div className="space-y-3">
+                {fallbackBeards.recommended.slice(1, 3).map((beard) => (
+                  <article key={beard.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-center gap-4">
+                    <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1">
+                      <BeardDiagram styleKey={beard.key} active className="w-16 h-20" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-[11px] font-semibold text-[#A87F43]">جایگزین مناسب</div>
+                      <h3 className="text-sm font-extrabold text-[#161715]">{beard.nameFa}</h3>
+                      <p className="text-xs text-[#4A4C47] leading-relaxed">
+                        {beard.shapeBenefit[finalShapeId] || beard.description}
+                      </p>
+                      <div className="text-[11px] text-[#75766F]">
+                        گونه: {beard.cheeksMm} · چانه: {beard.chinMm}
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {alternativesOpen === "hair" && (
+              <div className="space-y-3">
+                {fallbackHairstyles.recommended.slice(1, 3).map((hair) => (
+                  <article key={hair.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-center gap-4">
+                    <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1">
+                      <HairDiagram styleKey={hair.key} active className="w-16 h-20" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-[11px] font-semibold text-[#A87F43]">جایگزین مناسب</div>
+                      <h3 className="text-sm font-extrabold text-[#161715]">{hair.nameFa}</h3>
+                      <p className="text-xs text-[#4A4C47] leading-relaxed">
                         {hair.shapeBenefit[finalShapeId] || hair.description}
                       </p>
                     </div>
@@ -1659,105 +1476,51 @@ export function AnalysisReport({
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {/* Hairstyles */}
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                  <Scissors className="w-4 h-4 text-[#0F5C4D]" />
-                  <h3>مدل موی مناسب</h3>
-                </div>
-                <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                  {resolvedStyling.hairstylesGood.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                {resolvedStyling.hairstylesAvoid.length > 0 && (
-                  <div className="pt-4 border-t border-[#EFEFEA]">
-                    <div className="text-xs font-semibold text-[#6B6D67] mb-2">
-                      مدل موهایی که کمتر توصیه می‌شوند
-                    </div>
-                    <ul className="space-y-2 text-sm text-[#575854] leading-relaxed">
-                      {resolvedStyling.hairstylesAvoid.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5">
-                          <X className="w-4 h-4 text-[#991B1B] shrink-0 mt-1" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              {/* Grooming / Makeup & Necklines (Child-safe copy when age < 14) */}
-              <div className="space-y-6">
+            {alternativesOpen === "style" && (
+              <div className="space-y-3">
                 {isChild ? (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                      <ShieldCheck className="w-4 h-4 text-[#0F5C4D]" />
-                      <h3>راهنمای ایمنی و راحتی برای والدین</h3>
-                    </div>
-                    <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                      <li className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                        <span>عرض لنز عینک کودک بین ۴۰ تا ۴۶ میلی‌متر و جنس دسته سبک و انعطاف‌پذیر باشد تا پشت گوش فشار نیاورد.</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                        <span>پد بینی نرم و ضدحساسیت مانع از سر خوردن عینک روی صورت هنگام بازی و حرکت می‌شود.</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                        <span>تصویر کودک روی سرور ذخیره نمی‌شود و تمام محاسبات اولیه روی همین دستگاه انجام می‌شود.</span>
-                      </li>
-                    </ul>
-                  </div>
+                  <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
+                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2]">
+                      <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                      <span>عرض لنز عینک کودک بین ۴۰ تا ۴۶ میلی‌متر و دسته سبک و منعطف باشد.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2]">
+                      <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                      <span>پد بینی نرم و ضدحساسیت از سر خوردن فریم هنگام بازی جلوگیری می‌کند.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2]">
+                      <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
+                      <span>تصویر کودک روی سرور ذخیره نمی‌شود و محاسبات روی دستگاه انجام می‌شود.</span>
+                    </li>
+                  </ul>
                 ) : (
-                  <>
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                        <Sparkles className="w-4 h-4 text-[#0F5C4D]" />
-                        <h3>
-                          {effectiveGender === "female"
-                            ? "کانتورینگ، ابرو و گوشواره"
-                            : "تعادل‌بخشی بصری و جزئیات چهره"}
-                        </h3>
+                  <div className="space-y-2.5 text-xs sm:text-sm text-[#2D2F2B]">
+                    {resolvedStyling.groomingOrMakeup.slice(1, 2).map((item, i) => (
+                      <div key={i} className="p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-1">
+                        <div className="text-[11px] font-bold text-[#A87F43]">پیشنهاد ابرو / گوشواره</div>
+                        <p className="leading-relaxed">{item}</p>
                       </div>
-                      <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                        {resolvedStyling.groomingOrMakeup.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2.5">
-                            <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="space-y-4 pt-5 border-t border-[#EFEFEA]">
-                      <div className="flex items-center gap-2 text-base font-bold text-[#141513]">
-                        <Shirt className="w-4 h-4 text-[#0F5C4D]" />
-                        <h3>مدل یقه لباس متناسب</h3>
+                    ))}
+                    {resolvedStyling.necklines.slice(0, 1).map((item, i) => (
+                      <div key={i} className="p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-1">
+                        <div className="text-[11px] font-bold text-[#A87F43]">مدل یقه لباس مناسب</div>
+                        <p className="leading-relaxed">{item}</p>
                       </div>
-                      <ul className="space-y-2.5 text-sm text-[#2D2F2B] leading-relaxed">
-                        {resolvedStyling.necklines.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2.5">
-                            <Check className="w-4 h-4 text-[#0F5C4D] shrink-0 mt-1" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </>
+                    ))}
+                  </div>
                 )}
               </div>
-            </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAlternativesOpen(null)}
+              className="w-full min-h-[44px] rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold cursor-pointer"
+            >
+              بازگشت به ۳ انتخاب اصلی
+            </button>
           </div>
-        )}
-      </section>
-      </div>
+        </div>
       )}
 
       {/* Share Card Fallback Modal (Telegram, Copy Link, Download PNG) */}

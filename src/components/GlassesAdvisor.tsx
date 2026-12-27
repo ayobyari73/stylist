@@ -53,6 +53,7 @@ export function GlassesAdvisor({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [compareKeys, setCompareKeys] = useState<GlassesFrameKey[]>([]);
   const [detailItem, setDetailItem] = useState<GlassesFrameCatalogItem | null>(null);
+  const [showFullArchive, setShowFullArchive] = useState(false);
   const [tryOnKey, setTryOnKey] = useState<GlassesFrameKey | null>(null);
 
   useEffect(() => {
@@ -135,7 +136,7 @@ export function GlassesAdvisor({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-l from-[#F6F5F1]/96 via-[#F6F5F1]/84 to-[#F6F5F1]/18"
+          className="absolute inset-0 bg-gradient-to-l from-[#F6F5F1]/97 via-[#F6F5F1]/92 to-[#F6F5F1]/80 sm:via-[#F6F5F1]/84 sm:to-[#F6F5F1]/18"
         />
         <div className="relative z-10 w-full p-5 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="max-w-xl">
@@ -385,7 +386,9 @@ export function GlassesAdvisor({
                 کاتالوگ فریم‌های عینک برای فرم صورت {shapeMeta.nameFa}
               </h2>
               <p className="text-xs sm:text-sm text-[#575854] mt-1 tabular-nums">
-                نمایش {formatFaNumber(filteredFrames.length)} فریم از {formatFaNumber(GLASSES_FRAMES.length)} الگوی اپتومتری
+                {showFullArchive || filteredFrames.length <= 3
+                  ? `نمایش ${formatFaNumber(filteredFrames.length)} فریم از ${formatFaNumber(GLASSES_FRAMES.length)} الگوی اپتومتری`
+                  : `نمایش ۳ انتخاب برتر از ${formatFaNumber(filteredFrames.length)} فریم`}
                 {!canTryOn ? " · برای تست روی عکس واقعی خود، ابتدا یک اسکن انجام دهید" : ""}
               </p>
             </div>
@@ -506,9 +509,10 @@ export function GlassesAdvisor({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-7">
-            {filteredFrames.map((frame) => {
+            {(showFullArchive ? filteredFrames : filteredFrames.slice(0, 3)).map((frame, idx) => {
               const score = getFrameMatchScore(frame, selectedShape);
-              const isTopPick = frame.bestFor.includes(selectedShape);
+              const isTopPick = !frame.avoidFor.includes(selectedShape) && idx === 0;
+              const isAltPick = !frame.avoidFor.includes(selectedShape) && (idx === 1 || idx === 2);
               const isAvoid = frame.avoidFor.includes(selectedShape);
               const isCompared = compareKeys.includes(frame.key);
               const benefitText = isAvoid
@@ -547,7 +551,7 @@ export function GlassesAdvisor({
                                   : ""
                             }
                           >
-                            {isAvoid ? "کمتر مناسب" : isTopPick ? "پیشنهاد اول" : "گزینه مناسب"}
+                            {isAvoid ? "کمتر مناسب" : isTopPick ? "انتخاب اول" : isAltPick ? "جایگزین مناسب" : "آرشیو"}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{frame.usageLabelFa}</span>
@@ -636,6 +640,20 @@ export function GlassesAdvisor({
             })}
           </div>
         )}
+
+          {filteredFrames.length > 3 && (
+            <div className="pt-4 border-t border-[#ECE9E2] flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowFullArchive((v) => !v)}
+                className="min-h-[42px] px-5 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-[#161715] text-xs font-bold cursor-pointer transition-colors"
+              >
+                {showFullArchive
+                  ? "بستن آرشیو و نمایش فقط ۳ انتخاب برتر"
+                  : `مشاهده سایر مدل‌های آرشیو (${formatFaNumber(filteredFrames.length - 3)} مدل دیگر)`}
+              </button>
+            </div>
+          )}
 
         {/* Frames to avoid */}
         {showOnlyRecommended && avoidList.length > 0 && (
