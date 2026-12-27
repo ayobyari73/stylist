@@ -20,6 +20,7 @@ import {
 import {
   FaceShapeId,
   GeometricAssessment,
+  HairTextureType,
   NormalizedPoint,
   PoseAlignmentStatus,
   StylePreference,
@@ -40,6 +41,7 @@ import { formatFaNumber } from "../data/faceShapes";
 import { logBehavior } from "../lib/behaviorLogger";
 import { renderOptimizedJpeg } from "../lib/imageOptimizer";
 import { normalizeDigits } from "../lib/storage";
+import { HAIR_TEXTURE_OPTIONS } from "../lib/stylistEngine";
 import { QuickShapeModal } from "./QuickShapeModal";
 
 export interface CapturedFacePayload {
@@ -86,21 +88,21 @@ const EDITORIAL_GUIDES = [
   {
     href: "/glasses-guide",
     title: "راهنمای عینک",
-    subtitle: "۱۸ فریم استاندارد + تست مجازی",
+    subtitle: "۲۹ فریم استاندارد + تست مجازی",
     image: "/images/glasses-hero.jpg",
     alt: "مجموعه فریم‌های عینک طبی و آفتابی دست‌ساز روی سنگ تراورتن",
   },
   {
     href: "/beard-styles",
     title: "مدل‌های ریش",
-    subtitle: "۱۸ الگو با دستورالعمل آرایشگر",
+    subtitle: "۳۰ الگو با دستورالعمل آرایشگر",
     image: "/images/beard-hero.jpg",
     alt: "پرتره مدل ریش کوتاه مربعی مرتب در نور استودیو",
   },
   {
     href: "/hairstyles",
     title: "مدل‌های مو",
-    subtitle: "۱۸ مدل مردانه، زنانه و عمومی",
+    subtitle: "۳۶ مدل مردانه، زنانه و عمومی",
     image: "/images/hair-hero.jpg",
     alt: "پرتره مدل موی لایه‌ای مرتب با بافت طبیعی",
   },
@@ -169,6 +171,9 @@ export function CameraScanner({
     userProfile?.gender ??
       (stylePreference === "male" || stylePreference === "female" ? stylePreference : null)
   );
+  const [draftHairTexture, setDraftHairTexture] = useState<HairTextureType | null>(
+    userProfile?.hairTexture ?? null
+  );
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileHighlight, setProfileHighlight] = useState(false);
 
@@ -177,6 +182,7 @@ export function CameraScanner({
       setDraftName((prev) => prev || userProfile.name);
       setDraftAge((prev) => prev || String(userProfile.age));
       setDraftGender((prev) => prev ?? userProfile.gender);
+      setDraftHairTexture((prev) => prev ?? userProfile.hairTexture ?? null);
     }
   }, [userProfile]);
 
@@ -213,10 +219,11 @@ export function CameraScanner({
       setProfileError(null);
       setProfileHighlight(false);
       const nextProfile: UserProfile = {
+        ...(userProfile ?? {}),
         name: cleanName,
         age: Math.round(ageNum),
         gender: draftGender,
-        ...(userProfile?.phone ? { phone: userProfile.phone } : {}),
+        ...(draftHairTexture ? { hairTexture: draftHairTexture } : {}),
       };
       onUserProfileChange?.(nextProfile);
       onStylePreferenceChange(draftGender);
@@ -225,11 +232,11 @@ export function CameraScanner({
         category: "interaction",
         section: "اسکن دوربین",
         action: "ثبت مشخصات پیش از اسکن",
-        details: `${nextProfile.age < 14 ? "کودک" : draftGender === "female" ? "خانم" : "آقا"} · ${nextProfile.age} سال`,
+        details: `${nextProfile.age < 14 ? "کودک" : draftGender === "female" ? "خانم" : "آقا"} · ${nextProfile.age} سال${draftHairTexture ? ` · ${draftHairTexture}` : ""}`,
       });
       setOnboardingStep(3);
     },
-    [draftAge, draftGender, draftName, onStylePreferenceChange, onUserProfileChange, userProfile?.phone]
+    [draftAge, draftGender, draftHairTexture, draftName, onStylePreferenceChange, onUserProfileChange, userProfile]
   );
 
   const requireProfileOrRun = useCallback(
@@ -1434,6 +1441,51 @@ export function CameraScanner({
                             </span>
                           </span>
                           <span className="text-[11px] text-[#555650]">{opt.desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Fast 1-tap Hair Texture picker (Phase 0+1) */}
+                <div>
+                  <span className="flex items-center justify-between gap-2 text-xs font-bold text-[#2D2F2B] mb-2">
+                    <span>جنس و حالت موی تو چیه؟</span>
+                    <span className="text-[11px] font-medium text-[#75766F]">اختیاری · پیشنهاد مو دقیق‌تر میشه</span>
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="جنس و حالت مو"
+                    className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+                  >
+                    {HAIR_TEXTURE_OPTIONS.map((opt) => {
+                      const active = draftHairTexture === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            setDraftHairTexture((prev) => (prev === opt.id ? null : opt.id))
+                          }
+                          className={`p-2.5 rounded-xl border text-right transition-all cursor-pointer flex flex-col gap-0.5 ${
+                            active
+                              ? "bg-[#EDF4F2] border-[#0F5C4D] ring-1 ring-[#0F5C4D]"
+                              : "bg-[#FBFBF9] border-[#E4E0D8] hover:border-[#C9C5BC]"
+                          }`}
+                        >
+                          <span className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-[#161715]">
+                              {opt.shortLabelFa}
+                            </span>
+                            <span className="text-[10px] font-mono text-[#75766F]">
+                              {opt.code}
+                            </span>
+                          </span>
+                          <span className="text-[10px] text-[#5F605A] leading-snug">
+                            {opt.hintFa}
+                          </span>
                         </button>
                       );
                     })}

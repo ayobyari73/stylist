@@ -22,7 +22,22 @@ export function GlassesFramePaths({
       : "rgba(20, 21, 19, 0.04)";
   const accent = strokeColor ?? (active ? "#0F5C4D" : "#575854");
 
-  switch (frameKey) {
+  const FRAMES_SVG_ALIAS: Partial<Record<GlassesFrameKey, GlassesFrameKey>> = {
+    slim_rect: "rectangular",
+    classic_square: "d_frame",
+    new_wayfarer: "wayfarer",
+    wellington: "d_frame",
+    semi_rimless_metal: "half_rim_rect",
+    double_bridge_browline: "browline",
+    oversized_round: "round_classic",
+    micro_round: "round_classic",
+    oval_acetate: "oval_slim",
+    soft_cat_eye: "cat_eye",
+    caravan: "navigator",
+  };
+  const renderKey: GlassesFrameKey = FRAMES_SVG_ALIAS[frameKey] ?? frameKey;
+
+  switch (renderKey) {
       case "rectangular":
         return (
           <g>

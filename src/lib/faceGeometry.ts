@@ -1,11 +1,19 @@
 import {
+  BalanceGoal,
+  BrowArchType,
+  EyeSizeLevel,
+  FaceScaleLevel,
   FaceShapeId,
   FacialMetrics,
   GeometricAssessment,
   LandmarkKeypoints,
+  MicroFacialRatios,
   NormalizedPoint,
+  NoseToEyeLevel,
   PoseAlignmentStatus,
   ShapeScore,
+  SpacingLevel,
+  ThirdLevel,
 } from "../types/face";
 
 // Canonical MediaPipe FaceMesh 468-point contour indices (clockwise)
@@ -430,6 +438,114 @@ export function analyzeFaceGeometry(
   // Confidence reflects both absolute prototype fit and margin over runner-up
   const confidence = Math.round(Math.max(64, Math.min(96, primary.score * 0.75 + Math.min(20, margin) * 1.15)));
 
+  // Canonical neoclassical micro-ratios (MediaPipe FaceMesh 468 landmarks)
+  const ptSafe = (idx: number): NormalizedPoint => landmarks[idx] ?? kp.noseTip;
+  const pEyeLOuter = toPixel(ptSafe(33), width, height);
+  const pEyeLInner = toPixel(ptSafe(133), width, height);
+  const pEyeRInner = toPixel(ptSafe(362), width, height);
+  const pEyeROuter = toPixel(ptSafe(263), width, height);
+  const pEyeLTop = toPixel(ptSafe(159), width, height);
+  const pEyeLBot = toPixel(ptSafe(145), width, height);
+  const pEyeRTop = toPixel(ptSafe(386), width, height);
+  const pEyeRBot = toPixel(ptSafe(374), width, height);
+  const pBrowLOuter = toPixel(ptSafe(70), width, height);
+  const pBrowLPeak = toPixel(ptSafe(105), width, height);
+  const pBrowLInner = toPixel(ptSafe(107), width, height);
+  const pBrowROuter = toPixel(ptSafe(300), width, height);
+  const pBrowRPeak = toPixel(ptSafe(334), width, height);
+  const pBrowRInner = toPixel(ptSafe(336), width, height);
+  const pAlarL = toPixel(ptSafe(129), width, height);
+  const pAlarR = toPixel(ptSafe(358), width, height);
+  const pUpperLipTop = toPixel(ptSafe(0), width, height);
+  const pMouthL = toPixel(ptSafe(61), width, height);
+  const pMouthR = toPixel(ptSafe(291), width, height);
+
+  const eyeWidthL = Math.max(1, dist2D(pEyeLOuter, pEyeLInner));
+  const eyeWidthR = Math.max(1, dist2D(pEyeRInner, pEyeROuter));
+  const avgEyeWidth = (eyeWidthL + eyeWidthR) / 2;
+  const interCanthalDist = Math.max(1, dist2D(pEyeLInner, pEyeRInner));
+  const eyeSpacingValue = interCanthalDist / avgEyeWidth;
+  const eyeSpacing: SpacingLevel =
+    eyeSpacingValue < 0.90 ? "close" : eyeSpacingValue > 1.12 ? "wide" : "balanced";
+
+  const avgEyeHeight = (dist2D(pEyeLTop, pEyeLBot) + dist2D(pEyeRTop, pEyeRBot)) / 2;
+  const eyeSizeValue = ((avgEyeWidth / adjCheekW) * 0.6 + (avgEyeHeight / avgEyeWidth) * 0.4);
+  const eyeSize: EyeSizeLevel =
+    avgEyeWidth / adjCheekW < 0.195 || avgEyeHeight / avgEyeWidth < 0.25
+      ? "small"
+      : avgEyeWidth / adjCheekW > 0.235 || avgEyeHeight / avgEyeWidth > 0.36
+        ? "large"
+        : "balanced";
+
+  const browLiftL =
+    (Math.min(pBrowLOuter.y, pBrowLInner.y) - pBrowLPeak.y) / Math.max(1, eyeWidthL);
+  const browLiftR =
+    (Math.min(pBrowROuter.y, pBrowRInner.y) - pBrowRPeak.y) / Math.max(1, eyeWidthR);
+  const avgBrowLift = (browLiftL + browLiftR) / 2;
+  const browArch: BrowArchType =
+    avgBrowLift < 0.08 ? "flat" : avgBrowLift > 0.22 ? "high_arch" : "soft_arch";
+
+  const interBrowRatioVal = dist2D(pBrowLInner, pBrowRInner) / avgEyeWidth;
+  const interBrowSpacing: SpacingLevel =
+    interBrowRatioVal < 0.85 ? "close" : interBrowRatioVal > 1.2 ? "wide" : "balanced";
+
+  const noseWidth = Math.max(1, dist2D(pAlarL, pAlarR));
+  const noseToEyeVal = noseWidth / interCanthalDist;
+  const noseToEyeSpacing: NoseToEyeLevel =
+    noseToEyeVal < 0.88 ? "narrow" : noseToEyeVal > 1.14 ? "wide" : "balanced";
+
+  const noseLenVal = midThird / Math.max(1, faceLength);
+  const noseLengthRatio: ThirdLevel =
+    noseLenVal < 0.29 ? "short" : noseLenVal > 0.36 ? "long" : "balanced";
+
+  const philtrumVal = dist2D(pSubnasale, pUpperLipTop) / Math.max(1, lowerThird);
+  const philtrumRatio: ThirdLevel =
+    philtrumVal < 0.27 ? "short" : philtrumVal > 0.38 ? "long" : "balanced";
+
+  const mouthWidth = dist2D(pMouthL, pMouthR);
+  const mouthToNoseVal = mouthWidth / noseWidth;
+  const mouthToNoseRatio: NoseToEyeLevel =
+    mouthToNoseVal < 1.32 ? "narrow" : mouthToNoseVal > 1.68 ? "wide" : "balanced";
+
+  const faceScale: FaceScaleLevel =
+    lengthToWidthRatio < 1.22 && cheekWidth / width < 0.26
+      ? "petite"
+      : lengthToWidthRatio > 1.52 || adjJawW / adjCheekW > 0.92
+        ? "broad"
+        : "medium";
+
+  const midfaceLevel: ThirdLevel =
+    facialThirds[1] < 29 ? "short" : facialThirds[1] > 35 ? "long" : "balanced";
+  const lowerThirdLevel: ThirdLevel =
+    facialThirds[2] < 31 ? "short" : facialThirds[2] > 37 ? "long" : "balanced";
+
+  const balanceGoals: BalanceGoal[] = [];
+  if (facialThirds[0] > 36) balanceGoals.push("shorten_upper_third");
+  if (facialThirds[0] < 30) balanceGoals.push("lengthen_upper_third");
+  if (lowerThirdLevel === "short") balanceGoals.push("lengthen_lower_third");
+  if (lowerThirdLevel === "long") balanceGoals.push("shorten_lower_third");
+  if (midfaceLevel === "long") balanceGoals.push("break_long_midface");
+  if (lengthToWidthRatio > 1.52) balanceGoals.push("add_side_width");
+  if (jawAngleDeg < 126 && primary.shape === "square") balanceGoals.push("soften_jaw_angles");
+  if (primary.shape === "round") balanceGoals.push("define_jaw_angles");
+
+  const microRatios: MicroFacialRatios = {
+    eyeSpacing,
+    eyeSpacingValue: Number(eyeSpacingValue.toFixed(2)),
+    eyeSize,
+    eyeSizeValue: Number(eyeSizeValue.toFixed(2)),
+    browArch,
+    interBrowSpacing,
+    noseToEyeSpacing,
+    noseLengthRatio,
+    philtrumRatio,
+    mouthToNoseRatio,
+    faceScale,
+    midfaceLevel,
+    lowerThirdLevel,
+    balanceGoals: Array.from(new Set(balanceGoals)).slice(0, 3),
+  };
+
   const metrics: FacialMetrics = {
     lengthToWidthRatio,
     foreheadToCheekRatio,
@@ -439,6 +555,7 @@ export function analyzeFaceGeometry(
     jawAngleDeg,
     facialThirds,
     widthProfile,
+    microRatios,
     samplesAveraged,
     pose,
   };

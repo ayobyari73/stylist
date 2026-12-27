@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import {
   GLASSES_FRAMES,
+  GLASSES_CATEGORIES,
+  GlassesCategoryId,
   GlassesFrameCatalogItem,
   GlassesWeightFilter,
   GlassesWidthFilter,
@@ -25,6 +27,7 @@ import {
   LandmarkKeypoints,
 } from "../types/face";
 import { GlassesDiagram } from "./GlassesDiagram";
+import { StyleSearchChip } from "./StyleSearchChip";
 import { GlassesTryOnModal } from "./GlassesTryOnModal";
 
 interface GlassesAdvisorProps {
@@ -45,6 +48,7 @@ export function GlassesAdvisor({
   onStartScan,
 }: GlassesAdvisorProps) {
   const [selectedShape, setSelectedShape] = useState<FaceShapeId>(detectedShape ?? "oval");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | GlassesCategoryId>("all");
   const [usageFilter, setUsageFilter] = useState<UsageFilter>("all");
   const [weightFilter, setWeightFilter] = useState<"all" | GlassesWeightFilter>("all");
   const [widthFilter, setWidthFilter] = useState<"all" | GlassesWidthFilter>("all");
@@ -70,18 +74,19 @@ export function GlassesAdvisor({
     const q = searchQuery.trim().toLowerCase();
     return GLASSES_FRAMES.filter((f) => {
       if (showOnlyRecommended && f.avoidFor.includes(selectedShape)) return false;
+      if (categoryFilter !== "all" && f.categoryId !== categoryFilter) return false;
       if (usageFilter !== "all" && f.usage !== "both" && f.usage !== usageFilter) return false;
       if (weightFilter !== "all" && f.frameWeight !== weightFilter) return false;
       if (widthFilter !== "all" && !f.recommendedWidths.includes(widthFilter)) return false;
       if (q) {
-        const hay = `${f.nameFa} ${f.englishName} ${f.styleVibeFa} ${f.description}`.toLowerCase();
+        const hay = `${f.nameFa} ${f.englishName} ${f.categoryLabelFa} ${f.keywords.join(" ")} ${f.styleVibeFa} ${f.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     }).sort(
       (a, b) => getFrameMatchScore(b, selectedShape) - getFrameMatchScore(a, selectedShape)
     );
-  }, [selectedShape, usageFilter, weightFilter, widthFilter, searchQuery, showOnlyRecommended]);
+  }, [selectedShape, categoryFilter, usageFilter, weightFilter, widthFilter, searchQuery, showOnlyRecommended]);
 
   const avoidList = useMemo(
     () => GLASSES_FRAMES.filter((f) => f.avoidFor.includes(selectedShape)),
@@ -118,6 +123,7 @@ export function GlassesAdvisor({
     `فریم ${frame.nameFa} (${frame.englishName}) برای فرم صورت ${shapeMeta.nameFa} (${frame.usageLabelFa}) — عدسی ${frame.lensWidthMm}، پل ${frame.bridgeMm}، دسته ${frame.templeMm}. ${frame.bridgeAndFitTip}`;
 
   const resetFilters = () => {
+    setCategoryFilter("all");
     setUsageFilter("all");
     setWeightFilter("all");
     setWidthFilter("all");
@@ -496,6 +502,13 @@ export function GlassesAdvisor({
           </div>
         </div>
 
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
+          <button type="button" onClick={() => setCategoryFilter("all")} className={`min-h-[34px] px-3 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${categoryFilter === "all" ? "bg-[#161715] text-white" : "bg-[#F3F1EC] text-[#4A4C47]"}`}>همه ۲۹ فریم</button>
+          {GLASSES_CATEGORIES.map((cat) => (
+            <button key={cat.id} type="button" onClick={() => setCategoryFilter(cat.id)} className={`min-h-[34px] px-3 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${categoryFilter === cat.id ? "bg-[#0F5C4D] text-white" : "bg-[#F3F1EC] text-[#4A4C47]"}`}>{cat.shortLabelFa}</button>
+          ))}
+        </div>
+
         {filteredFrames.length === 0 ? (
           <div className="py-10 text-center space-y-3">
             <p className="text-sm text-[#575854]">فریمی با این ترکیب فیلتر پیدا نشد.</p>
@@ -575,7 +588,13 @@ export function GlassesAdvisor({
                         />
                       </div>
                       <h3 className="text-base font-bold text-[#161715]">{frame.nameFa}</h3>
-                      <div className="text-xs text-[#75766F] mt-0.5">
+                      <div className="mt-1.5">
+                        <StyleSearchChip
+                          term={frame.englishName}
+                          query={`${frame.englishName} eyeglasses`}
+                        />
+                      </div>
+                      <div className="text-xs text-[#75766F] mt-1.5">
                         عدسی {frame.lensWidthMm} · پل {frame.bridgeMm} · {frame.styleVibeFa}
                       </div>
                     </div>
@@ -746,8 +765,13 @@ export function GlassesAdvisor({
                   <h2 id="glasses-detail-title" className="text-lg font-bold text-[#141513] mt-0.5">
                     {detailItem.nameFa}
                   </h2>
-                  <div className="text-xs text-[#6B6D67] mt-0.5">
-                    {detailItem.englishName} · {detailItem.usageLabelFa}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B6D67] mt-1">
+                    <StyleSearchChip
+                      term={detailItem.englishName}
+                      query={`${detailItem.englishName} eyeglasses`}
+                      size="md"
+                    />
+                    <span>{detailItem.usageLabelFa}</span>
                   </div>
                 </div>
               </div>

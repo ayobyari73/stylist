@@ -4,30 +4,51 @@ import {
   HAIR_STYLES,
   HairLengthCategory,
   HairStyleCatalogItem,
-  HairTextureTag,
-  getHairMatchScore,
+  AnyHairCategoryId,
+  MEN_HAIR_CATEGORIES,
+  WOMEN_HAIR_CATEGORIES,
 } from "../data/hairStyles";
 import { FACE_SHAPES, FACE_SHAPE_ORDER, formatFaNumber } from "../data/faceShapes";
-import { FaceShapeId, HairStyleKey, StylePreference } from "../types/face";
+import {
+  buildEffectiveStylistContext,
+  HAIR_TEXTURE_OPTIONS,
+  scoreHairstyleForContext,
+} from "../lib/stylistEngine";
+import {
+  FaceShapeId,
+  FacialMetrics,
+  HairStyleKey,
+  HairTextureType,
+  StylePreference,
+  UserProfile,
+} from "../types/face";
 import { HairDiagram } from "./HairDiagram";
+import { StyleSearchChip } from "./StyleSearchChip";
 
 interface HairStyleAdvisorProps {
   detectedShape: FaceShapeId | null;
   stylePreference: StylePreference;
+  userProfile?: UserProfile | null;
+  metrics?: FacialMetrics | null;
   onStartScan: () => void;
 }
 
 export function HairStyleAdvisor({
   detectedShape,
   stylePreference,
+  userProfile = null,
+  metrics = null,
   onStartScan,
 }: HairStyleAdvisorProps) {
   const [selectedShape, setSelectedShape] = useState<FaceShapeId>(detectedShape ?? "oval");
   const [audienceFilter, setAudienceFilter] = useState<"all" | "male" | "female">(
     stylePreference === "male" ? "male" : stylePreference === "female" ? "female" : "all"
   );
+  const [menCategoryFilter, setMenCategoryFilter] = useState<"all" | AnyHairCategoryId>("all");
   const [lengthFilter, setLengthFilter] = useState<"all" | HairLengthCategory>("all");
-  const [textureFilter, setTextureFilter] = useState<"all" | HairTextureTag>("all");
+  const [textureFilter, setTextureFilter] = useState<"all" | HairTextureType>(
+    userProfile?.hairTexture ?? "all"
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [showOnlyRecommended, setShowOnlyRecommended] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -43,23 +64,61 @@ export function HairStyleAdvisor({
 
   const shapeMeta = FACE_SHAPES[selectedShape];
 
-  const filteredStyles = useMemo(() => {
+  const effectiveProfile: UserProfile | null = useMemo(() => {
+    if (textureFilter === "all") return userProfile;
+    return {
+      ...(userProfile ?? {
+        name: "کاربر",
+        age: 26,
+        gender: audienceFilter === "female" ? "female" : "male",
+      }),
+      hairTexture: textureFilter,
+    };
+  }, [audienceFilter, textureFilter, userProfile]);
+
+  const stylistCtx = useMemo(
+    () => buildEffectiveStylistContext(selectedShape, metrics, effectiveProfile, null),
+    [selectedShape, metrics, effectiveProfile]
+  );
+
+  const scoredStyles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return HAIR_STYLES.filter((item) => {
+      if (item.audience === "child") return false;
       if (showOnlyRecommended && item.avoidFor.includes(selectedShape)) return false;
       if (audienceFilter === "male" && item.audience === "female") return false;
       if (audienceFilter === "female" && item.audience === "male") return false;
+      if (menCategoryFilter !== "all" && item.categoryId !== menCategoryFilter) return false;
       if (lengthFilter !== "all" && item.lengthCategory !== lengthFilter) return false;
-      if (textureFilter !== "all" && !item.textures.includes(textureFilter)) return false;
+      if (
+        !q &&
+        textureFilter !== "all" &&
+        item.hairTypes?.length &&
+        !item.hairTypes.includes(textureFilter)
+      ) {
+        return false;
+      }
       if (q) {
-        const hay = `${item.nameFa} ${item.englishName} ${item.texturesLabelFa} ${item.description}`.toLowerCase();
+        const keywordsText = (item.keywords ?? []).join(" ");
+        const hay = `${item.nameFa} ${item.englishName} ${item.categoryLabelFa ?? ""} ${keywordsText} ${item.texturesLabelFa} ${item.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
-    }).sort(
-      (a, b) => getHairMatchScore(b, selectedShape) - getHairMatchScore(a, selectedShape)
-    );
-  }, [selectedShape, audienceFilter, lengthFilter, textureFilter, searchQuery, showOnlyRecommended]);
+    })
+      .map((item) => scoreHairstyleForContext(item, stylistCtx))
+      .sort((a, b) => b.score - a.score);
+  }, [
+    selectedShape,
+    audienceFilter,
+    menCategoryFilter,
+    lengthFilter,
+    textureFilter,
+    searchQuery,
+    showOnlyRecommended,
+    stylistCtx,
+  ]);
+
+  const filteredStyles = useMemo(() => scoredStyles.map((s) => s.item), [scoredStyles]);
 
   const avoidList = useMemo(
     () =>
@@ -99,10 +158,11 @@ export function HairStyleAdvisor({
   };
 
   const buildCopyText = (item: HairStyleCatalogItem) =>
-    `مدل موی ${item.nameFa} (${item.englishName}) برای فرم صورت ${shapeMeta.nameFa}: ${item.barberSpecFa} محصول حالت‌دهنده: ${item.stylingProductFa}.`;
+    scoreHairstyleForContext(item, stylistCtx).barberCopyText;
 
   const resetFilters = () => {
     setAudienceFilter("all");
+    setMenCategoryFilter("all");
     setLengthFilter("all");
     setTextureFilter("all");
     setSearchQuery("");
@@ -241,7 +301,7 @@ export function HairStyleAdvisor({
                   <td className="py-2.5 pl-4 text-[#6B6D67]">تطابق با {shapeMeta.nameFa}</td>
                   {compareItems.map((item) => (
                     <td key={item.key} className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#0F5C4D]">
-                      {formatFaNumber(getHairMatchScore(item, selectedShape))}٪
+                      {formatFaNumber(scoreHairstyleForContext(item, stylistCtx).score)}٪
                     </td>
                   ))}
                 </tr>
@@ -363,16 +423,16 @@ export function HairStyleAdvisor({
             <div className="flex flex-wrap items-center gap-2 lg:mr-auto">
               <select
                 value={textureFilter}
-                onChange={(e) => setTextureFilter(e.target.value as "all" | HairTextureTag)}
+                onChange={(e) => setTextureFilter(e.target.value as "all" | HairTextureType)}
                 aria-label="جنس مو"
                 className="min-h-[40px] px-3 rounded-xl bg-[#F2F2EE] border border-transparent text-xs font-medium text-[#2D2F2B] cursor-pointer focus:outline-none focus:border-[#0F5C4D]"
               >
                 <option value="all">جنس مو: همه</option>
-                <option value="straight">موهای صاف</option>
-                <option value="wavy">موهای موج‌دار</option>
-                <option value="curly">موهای فر</option>
-                <option value="fine">موهای نازک و کم‌پشت</option>
-                <option value="thick">موهای ضخیم و پرپشت</option>
+                {HAIR_TEXTURE_OPTIONS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.labelFa} ({t.code})
+                  </option>
+                ))}
               </select>
 
               <button
@@ -388,6 +448,43 @@ export function HairStyleAdvisor({
               </button>
             </div>
           </div>
+
+          {audienceFilter === "female" ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+              <button type="button" onClick={() => setMenCategoryFilter("all")} className={`min-h-[36px] px-3 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${menCategoryFilter === "all" ? "bg-[#161715] text-white" : "bg-[#F3F1EC] text-[#4A4C47]"}`}>همه کتگوری‌های زنانه</button>
+              {WOMEN_HAIR_CATEGORIES.map((cat) => (
+                <button key={cat.id} type="button" onClick={() => setMenCategoryFilter(cat.id)} className={`min-h-[36px] px-3 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${menCategoryFilter === cat.id ? "bg-[#0F5C4D] text-white" : "bg-[#F3F1EC] text-[#4A4C47]"}`}>{cat.shortLabelFa}</button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+              <button
+                type="button"
+                onClick={() => setMenCategoryFilter("all")}
+                className={`min-h-[36px] px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  menCategoryFilter === "all"
+                    ? "bg-[#161715] text-white"
+                    : "bg-[#F3F1EC] text-[#4A4C47] hover:bg-[#E7E3DA]"
+                }`}
+              >
+                همه کتگوری‌های مردانه
+              </button>
+              {MEN_HAIR_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setMenCategoryFilter(cat.id)}
+                  className={`min-h-[36px] px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    menCategoryFilter === cat.id
+                      ? "bg-[#0F5C4D] text-white"
+                      : "bg-[#F3F1EC] text-[#4A4C47] hover:bg-[#E7E3DA]"
+                  }`}
+                >
+                  {cat.shortLabelFa}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {filteredStyles.length === 0 ? (
@@ -403,15 +500,16 @@ export function HairStyleAdvisor({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-7">
-            {(showFullArchive ? filteredStyles : filteredStyles.slice(0, 3)).map((item, idx) => {
-              const score = getHairMatchScore(item, selectedShape);
+            {(showFullArchive ? scoredStyles : scoredStyles.slice(0, 3)).map((res, idx) => {
+              const item = res.item;
+              const score = res.score;
               const isTopPick = !item.avoidFor.includes(selectedShape) && idx === 0;
               const isAltPick = !item.avoidFor.includes(selectedShape) && (idx === 1 || idx === 2);
               const isAvoid = item.avoidFor.includes(selectedShape);
               const isCompared = compareKeys.includes(item.key);
               const benefitText = isAvoid
                 ? item.avoidReason?.[selectedShape] || "توازن مناسبی با این فرم صورت ندارد."
-                : item.shapeBenefit[selectedShape] || item.description;
+                : res.tailoredActionFa;
 
               return (
                 <article
@@ -442,7 +540,7 @@ export function HairStyleAdvisor({
                             {isAvoid ? "کمتر مناسب" : isTopPick ? "انتخاب اول" : isAltPick ? "جایگزین مناسب" : "آرشیو"}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span>{item.audienceLabelFa}</span>
+                          <span>{item.categoryLabelFa ?? item.audienceLabelFa}</span>
                           <span aria-hidden="true">·</span>
                           <span>{item.lengthLabelFa}</span>
                         </div>
@@ -463,12 +561,24 @@ export function HairStyleAdvisor({
                         />
                       </div>
                       <h3 className="text-base font-bold text-[#161715]">{item.nameFa}</h3>
-                      <div className="text-xs text-[#75766F] mt-0.5">
+                      <div className="mt-1.5">
+                        <StyleSearchChip
+                          term={item.englishName}
+                          query={`${item.englishName} haircut`}
+                        />
+                      </div>
+                      <div className="text-xs text-[#75766F] mt-1.5">
                         {item.texturesLabelFa} · {item.maintenanceLevel}
                       </div>
                     </div>
 
                     <p className="text-sm text-[#3F413C] leading-relaxed">{benefitText}</p>
+
+                    {item.vibeSeenAsFa && (
+                      <div className="text-xs font-semibold text-[#0F5C4D] leading-relaxed">
+                        {item.vibeSeenAsFa}
+                      </div>
+                    )}
 
                     <div className="text-xs text-[#575854] leading-relaxed">
                       <span className="font-semibold text-[#141513]">محصول حالت‌دهنده: </span>
@@ -582,13 +692,18 @@ export function HairStyleAdvisor({
                 </div>
                 <div>
                   <div className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D]">
-                    تطابق {formatFaNumber(getHairMatchScore(detailItem, selectedShape))}٪ با فرم {shapeMeta.nameFa}
+                    تطابق {formatFaNumber(scoreHairstyleForContext(detailItem, stylistCtx).score)}٪ با فرم {shapeMeta.nameFa}
                   </div>
                   <h2 id="hair-detail-title" className="text-lg font-bold text-[#141513] mt-0.5">
                     {detailItem.nameFa}
                   </h2>
-                  <div className="text-xs text-[#6B6D67] mt-0.5">
-                    {detailItem.englishName} · {detailItem.audienceLabelFa}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B6D67] mt-1">
+                    <StyleSearchChip
+                      term={detailItem.englishName}
+                      query={`${detailItem.englishName} haircut`}
+                      size="md"
+                    />
+                    <span>{detailItem.categoryLabelFa ?? detailItem.audienceLabelFa}</span>
                   </div>
                 </div>
               </div>
@@ -604,18 +719,38 @@ export function HairStyleAdvisor({
 
             <p className="text-sm text-[#3F413C] leading-relaxed">{detailItem.description}</p>
 
-            <div className="space-y-3 text-sm border-t border-[#EFEFEA] pt-4">
+            {detailItem.vibeSeenAsFa && (
+              <div className="p-3 rounded-xl bg-[#EDF4F2] border border-[#CBE0D9] text-xs font-bold text-[#0F5C4D]">
+                {detailItem.vibeSeenAsFa}
+              </div>
+            )}
+
+            <div className="space-y-2.5 text-sm border-t border-[#EFEFEA] pt-4">
+              {detailItem.actionBrief?.lengthRangeOrAnchorFa && (
+                <div>
+                  <span className="font-semibold text-[#141513]">بالا و جلو (کف و سقف): </span>
+                  <span className="text-[#3F413C]">{detailItem.actionBrief.lengthRangeOrAnchorFa}</span>
+                </div>
+              )}
+              {detailItem.actionBrief?.sideFadeOrGuardFa && (
+                <div>
+                  <span className="font-semibold text-[#141513]">کنار و پشت سر: </span>
+                  <span className="text-[#3F413C]">{detailItem.actionBrief.sideFadeOrGuardFa}</span>
+                </div>
+              )}
               <div>
                 <span className="font-semibold text-[#141513]">دستورالعمل برای آرایشگر: </span>
                 <span className="text-[#3F413C]">{detailItem.barberSpecFa}</span>
               </div>
+              {detailItem.actionBrief?.dontDoFa && (
+                <div className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] p-2.5 rounded-xl">
+                  <strong>چی نزن؟ </strong>
+                  {detailItem.actionBrief.dontDoFa}
+                </div>
+              )}
               <div>
                 <span className="font-semibold text-[#141513]">جنس موی سازگار: </span>
                 <span className="text-[#3F413C]">{detailItem.texturesLabelFa}</span>
-              </div>
-              <div>
-                <span className="font-semibold text-[#141513]">تمرکز حجم: </span>
-                <span className="text-[#3F413C]">{detailItem.volumeZoneFa}</span>
               </div>
               <div>
                 <span className="font-semibold text-[#141513]">محصول حالت‌دهنده: </span>

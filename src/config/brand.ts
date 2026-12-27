@@ -8,14 +8,14 @@ const envChannel =
     ? String(import.meta.env.VITE_TELEGRAM_CHANNEL_URL).trim()
     : "";
 
-export const TELEGRAM_CHANNEL_URL = envChannel || "https://t.me/rokhsanj";
+export const TELEGRAM_CHANNEL_URL = envChannel || "https://t.me/AYUBYARI";
 export const TELEGRAM_CHANNEL_HANDLE = (() => {
   try {
     const parsed = new URL(TELEGRAM_CHANNEL_URL);
     const seg = parsed.pathname.replace(/^\/+/, "").split("/")[0];
-    return seg ? `@${seg}` : "@rokhsanj";
+    return seg ? `@${seg}` : "@AYUBYARI";
   } catch {
-    return "@rokhsanj";
+    return "@AYUBYARI";
   }
 })();
 

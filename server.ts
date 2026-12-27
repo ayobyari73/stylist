@@ -95,11 +95,87 @@ interface SavedFeedbackEntry {
   name: string;
   phone: string;
   faceShape: string;
+  telegramStatus?: "sent" | "failed" | "not_configured";
+  telegramError?: string;
 }
 
 const DATA_DIR = path.resolve(__dirname, "data");
 const LEADS_FILE = path.join(DATA_DIR, "leads.json");
 const FEEDBACK_FILE = path.join(DATA_DIR, "feedback.json");
+
+const SHAPE_LABELS_FA: Record<string, string> = {
+  oval: "بیضی",
+  round: "گرد",
+  square: "مربعی",
+  oblong: "کشیده",
+  heart: "قلبی",
+  diamond: "لوزی",
+  triangle: "مثلثی",
+};
+
+function getTelegramConfig(): { configured: boolean; token: string; channelId: string } {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const channelId = process.env.TELEGRAM_CHANNEL_ID?.trim() || "";
+  return {
+    configured: Boolean(token && channelId),
+    token,
+    channelId,
+  };
+}
+
+function formatTelegramFeedbackText(entry: SavedFeedbackEntry): string {
+  const stars = entry.rating ? `${"⭐".repeat(entry.rating)} (${entry.rating}/5)` : "بدون امتیاز";
+  const shapeLabel = SHAPE_LABELS_FA[entry.faceShape] || "نامشخص";
+  const lines = [
+    "💬 بازخورد جدید در رخ‌سنج",
+    `👤 نام: ${entry.name || "کاربر"}`,
+    entry.phone ? `📞 تماس: ${entry.phone}` : null,
+    `🪪 فرم صورت: ${shapeLabel}`,
+    `⭐️ امتیاز: ${stars}`,
+    "",
+    entry.message || "(بدون متن)",
+    "",
+    `🕒 ${new Date(entry.createdAt).toLocaleString("fa-IR")}`,
+    `#${entry.id}`,
+  ].filter((l): l is string => l !== null);
+  return lines.join("\n");
+}
+
+async function sendFeedbackToTelegram(
+  entry: SavedFeedbackEntry
+): Promise<{ status: "sent" | "failed" | "not_configured"; error?: string }> {
+  const cfg = getTelegramConfig();
+  if (!cfg.configured) {
+    return { status: "not_configured" };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: cfg.channelId,
+        text: formatTelegramFeedbackText(entry),
+        disable_web_page_preview: true,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => "");
+      return {
+        status: "failed",
+        error: sanitizeSecretText(errBody || `HTTP ${response.status}`).slice(0, 180),
+      };
+    }
+    return { status: "sent" };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "خطای اتصال به تلگرام";
+    return { status: "failed", error: sanitizeSecretText(msg).slice(0, 180) };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 function loadJsonArrayFile<T>(filePath: string): T[] {
   try {
@@ -567,6 +643,42 @@ function sanitizeAnalysisPayload(raw: Record<string, unknown>): Record<string, u
         .map((x) => ({ name: String(x.name ?? ""), reason: String(x.reason ?? "") })),
       opticianSummary: String(rawGlasses.opticianSummary ?? ""),
     },
+    ...(raw.structuredTraits && typeof raw.structuredTraits === "object"
+      ? {
+          structuredTraits: (() => {
+            const st = raw.structuredTraits as Record<string, unknown>;
+            const pick = <T extends string>(val: unknown, allowed: readonly T[]): T | undefined =>
+              typeof val === "string" && (allowed as readonly string[]).includes(val)
+                ? (val as T)
+                : undefined;
+            return {
+              foreheadHeight: pick(st.foreheadHeight, ["short", "balanced", "tall"] as const),
+              observedHairTexture: pick(st.observedHairTexture, [
+                "spiky_1c",
+                "straight_1ab",
+                "wavy_2",
+                "loose_curl_3a",
+                "tight_curl_3bc",
+                "coily_4",
+                "unknown",
+              ] as const),
+              hairDensity: pick(st.hairDensity, ["low", "medium", "high"] as const),
+              browWidth: pick(st.browWidth, ["thin", "medium", "thick"] as const),
+              templeRecession: pick(st.templeRecession, ["none", "mild", "noticeable"] as const),
+              beardPattern: pick(st.beardPattern, [
+                "full_even",
+                "patchy_cheeks",
+                "unconnected",
+                "sparse",
+                "none",
+              ] as const),
+              ...(typeof st.naturalStrengthFa === "string" && st.naturalStrengthFa.trim()
+                ? { naturalStrengthFa: st.naturalStrengthFa.trim() }
+                : {}),
+            };
+          })(),
+        }
+      : {}),
     photoQualityNote: String(raw.photoQualityNote ?? ""),
   };
 }
@@ -930,9 +1042,13 @@ async function startServer() {
 - زاویه سر: افقی ${Number(metrics.pose?.yawDeg ?? 0).toFixed(1)}°، کجی ${Number(metrics.pose?.rollDeg ?? 0).toFixed(1)}°`
           : "اندازه‌گیری‌های لندمارک در دسترس نیست؛ لطفاً تحلیل را کاملاً دقیق از روی تصویر چهره انجام دهید.";
 
+      const declaredHairTexture =
+        typeof req.body?.hairTexture === "string" && req.body.hairTexture.trim()
+          ? req.body.hairTexture.trim()
+          : "";
       const profileContext =
-        safeName || safeAge !== null || safeGender
-          ? `\nمشخصات اعلام‌شده کاربر: ${safeName ? `نام: ${safeName}، ` : ""}${safeAge !== null ? `سن: ${safeAge} سال` : ""}${isChild ? " (کودک/نوجوان زیر ۱۴ سال)" : ""}، مخاطب: ${safeGender === "female" ? "خانم" : safeGender === "male" ? "آقا" : "عمومی"}.`
+        safeName || safeAge !== null || safeGender || declaredHairTexture
+          ? `\nمشخصات اعلام‌شده کاربر: ${safeName ? `نام: ${safeName}، ` : ""}${safeAge !== null ? `سن: ${safeAge} سال` : ""}${isChild ? " (کودک/نوجوان زیر ۱۴ سال)" : ""}، مخاطب: ${safeGender === "female" ? "خانم" : safeGender === "male" ? "آقا" : "عمومی"}${declaredHairTexture ? `، جنس موی اعلام‌شده: ${declaredHairTexture}` : ""}.`
           : "";
 
       const prefLabel = isChild
@@ -1111,6 +1227,32 @@ async function startServer() {
                     opticianSummary: { type: Type.STRING },
                   },
                   required: ["recommendedFrames", "avoidFrames", "opticianSummary"],
+                },
+                structuredTraits: {
+                  type: Type.OBJECT,
+                  properties: {
+                    foreheadHeight: { type: Type.STRING, enum: ["short", "balanced", "tall"] },
+                    observedHairTexture: {
+                      type: Type.STRING,
+                      enum: [
+                        "spiky_1c",
+                        "straight_1ab",
+                        "wavy_2",
+                        "loose_curl_3a",
+                        "tight_curl_3bc",
+                        "coily_4",
+                        "unknown",
+                      ],
+                    },
+                    hairDensity: { type: Type.STRING, enum: ["low", "medium", "high"] },
+                    browWidth: { type: Type.STRING, enum: ["thin", "medium", "thick"] },
+                    templeRecession: { type: Type.STRING, enum: ["none", "mild", "noticeable"] },
+                    beardPattern: {
+                      type: Type.STRING,
+                      enum: ["full_even", "patchy_cheeks", "unconnected", "sparse", "none"],
+                    },
+                    naturalStrengthFa: { type: Type.STRING },
+                  },
                 },
                 photoQualityNote: { type: Type.STRING },
               },
@@ -1373,8 +1515,8 @@ async function startServer() {
     res.json({ ok: true, lead: entry });
   });
 
-  // Public endpoint to save user feedback & suggestions (persisted to disk)
-  app.post("/api/feedback", (req, res) => {
+  // Public endpoint to save user feedback & suggestions (persisted to disk + auto-posted to Telegram when configured)
+  app.post("/api/feedback", async (req, res) => {
     const ipKey = `fb:${getClientIpKey(req)}`;
     if (!checkPublicPostLimit(ipKey, 15)) {
       res.status(429).json({ error: "تعداد ارسال نظر بیش از حد مجاز است. لطفاً کمی بعد تلاش کنید." });
@@ -1406,13 +1548,20 @@ async function startServer() {
         typeof req.body?.faceShape === "string" && (VALID_SHAPES as readonly string[]).includes(req.body.faceShape)
           ? req.body.faceShape
           : "unknown",
+      telegramStatus: "not_configured",
     };
+
+    const tgResult = await sendFeedbackToTelegram(entry);
+    entry.telegramStatus = tgResult.status;
+    if (tgResult.error) {
+      entry.telegramError = tgResult.error;
+    }
 
     savedFeedback.unshift(entry);
     if (savedFeedback.length > 2000) savedFeedback.length = 2000;
     saveJsonArrayFile(FEEDBACK_FILE, savedFeedback);
 
-    res.json({ ok: true, id: entry.id });
+    res.json({ ok: true, id: entry.id, telegramStatus: entry.telegramStatus });
   });
 
   // Strictly admin-protected behavior logs endpoint
@@ -1436,6 +1585,10 @@ async function startServer() {
         fallbackModels: [...FALLBACK_MODELS],
         recentEvents: recentAiEvents,
       },
+      telegramStatus: {
+        configured: getTelegramConfig().configured,
+        channelId: getTelegramConfig().channelId || null,
+      },
     });
   });
 
@@ -1446,9 +1599,14 @@ async function startServer() {
       res.status(401).json({ error: "دسترسی غیرمجاز؛ فقط ادمین مجاز به مشاهده شماره‌ها است." });
       return;
     }
+    const tg = getTelegramConfig();
     res.json({
       leads: savedLeads,
       feedback: savedFeedback,
+      telegramStatus: {
+        configured: tg.configured,
+        channelId: tg.channelId || null,
+      },
     });
   });
 
@@ -1465,6 +1623,40 @@ async function startServer() {
       saveJsonArrayFile(LEADS_FILE, savedLeads);
     }
     res.json({ ok: true });
+  });
+
+  app.delete("/api/admin/feedback/:id", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز." });
+      return;
+    }
+    const targetId = String(req.params.id || "");
+    const idx = savedFeedback.findIndex((item) => item.id === targetId);
+    if (idx >= 0) {
+      savedFeedback.splice(idx, 1);
+      saveJsonArrayFile(FEEDBACK_FILE, savedFeedback);
+    }
+    res.json({ ok: true });
+  });
+
+  app.post("/api/admin/feedback/:id/resend", async (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز." });
+      return;
+    }
+    const targetId = String(req.params.id || "");
+    const item = savedFeedback.find((entry) => entry.id === targetId);
+    if (!item) {
+      res.status(404).json({ error: "بازخورد پیدا نشد." });
+      return;
+    }
+    const result = await sendFeedbackToTelegram(item);
+    item.telegramStatus = result.status;
+    item.telegramError = result.error;
+    saveJsonArrayFile(FEEDBACK_FILE, savedFeedback);
+    res.json({ ok: result.status === "sent", item });
   });
 
   // Strictly admin-protected log purge endpoint

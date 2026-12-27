@@ -13,12 +13,15 @@ import {
   BEARD_STYLES,
   BeardDensityNeeded,
   BeardLengthCategory,
+  BEARD_CATEGORIES,
+  BeardCategoryId,
   BeardStyleCatalogItem,
   getBeardMatchScore,
 } from "../data/beardStyles";
 import { FACE_SHAPES, FACE_SHAPE_ORDER, formatFaNumber } from "../data/faceShapes";
 import { AiBeardGuide, BeardStyleKey, FaceShapeId } from "../types/face";
 import { BeardDiagram } from "./BeardDiagram";
+import { StyleSearchChip } from "./StyleSearchChip";
 
 interface BeardAdvisorProps {
   detectedShape: FaceShapeId | null;
@@ -41,6 +44,7 @@ export function BeardAdvisor({
   onStartScan,
 }: BeardAdvisorProps) {
   const [selectedShape, setSelectedShape] = useState<FaceShapeId>(detectedShape ?? "oval");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | BeardCategoryId>("all");
   const [lengthFilter, setLengthFilter] = useState<"all" | BeardLengthCategory>("all");
   const [densityFilter, setDensityFilter] = useState<"all" | BeardDensityNeeded>("all");
   const [sortMode, setSortMode] = useState<SortMode>("match");
@@ -64,10 +68,11 @@ export function BeardAdvisor({
     const q = searchQuery.trim().toLowerCase();
     return BEARD_STYLES.filter((item) => {
       if (showOnlyRecommended && item.avoidFor.includes(selectedShape)) return false;
+      if (categoryFilter !== "all" && item.categoryId !== categoryFilter) return false;
       if (lengthFilter !== "all" && item.lengthCategory !== lengthFilter) return false;
       if (densityFilter !== "all" && item.densityNeeded !== densityFilter) return false;
       if (q) {
-        const hay = `${item.nameFa} ${item.englishName} ${item.styleVibeFa} ${item.description}`.toLowerCase();
+        const hay = `${item.nameFa} ${item.englishName} ${item.categoryLabelFa} ${item.keywords.join(" ")} ${item.styleVibeFa} ${item.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -81,7 +86,7 @@ export function BeardAdvisor({
       }
       return getBeardMatchScore(b, selectedShape) - getBeardMatchScore(a, selectedShape);
     });
-  }, [selectedShape, lengthFilter, densityFilter, searchQuery, showOnlyRecommended, sortMode]);
+  }, [selectedShape, categoryFilter, lengthFilter, densityFilter, searchQuery, showOnlyRecommended, sortMode]);
 
   const avoidList = useMemo(
     () => BEARD_STYLES.filter((item) => item.avoidFor.includes(selectedShape)),
@@ -118,6 +123,7 @@ export function BeardAdvisor({
     `مدل ${beard.nameFa} (${beard.englishName}) برای فرم صورت ${shapeMeta.nameFa}: گونه‌ها ${beard.cheeksMm}، چانه ${beard.chinMm}. سبیل: ${beard.mustacheRule}. خط گونه: ${beard.cheekLineRule}. خط گردن: ${beard.neckLineRule}.`;
 
   const resetFilters = () => {
+    setCategoryFilter("all");
     setLengthFilter("all");
     setDensityFilter("all");
     setSearchQuery("");
@@ -487,6 +493,13 @@ export function BeardAdvisor({
           </div>
         </div>
 
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
+          <button type="button" onClick={() => setCategoryFilter("all")} className={`min-h-[34px] px-3 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${categoryFilter === "all" ? "bg-[#161715] text-white" : "bg-[#F3F1EC] text-[#4A4C47]"}`}>همه ۳۰ مدل</button>
+          {BEARD_CATEGORIES.map((cat) => (
+            <button key={cat.id} type="button" onClick={() => setCategoryFilter(cat.id)} className={`min-h-[34px] px-3 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${categoryFilter === cat.id ? "bg-[#0F5C4D] text-white" : "bg-[#F3F1EC] text-[#4A4C47]"}`}>{cat.shortLabelFa}</button>
+          ))}
+        </div>
+
         {filteredList.length === 0 ? (
           <div className="py-10 text-center space-y-3">
             <p className="text-sm text-[#575854]">
@@ -563,7 +576,13 @@ export function BeardAdvisor({
                       </div>
 
                       <h3 className="text-base font-bold text-[#161715]">{beard.nameFa}</h3>
-                      <div className="text-xs text-[#75766F] mt-0.5">
+                      <div className="mt-1.5">
+                        <StyleSearchChip
+                          term={beard.englishName}
+                          query={`${beard.englishName} beard`}
+                        />
+                      </div>
+                      <div className="text-xs text-[#75766F] mt-1.5">
                         {beard.densityLabelFa} · رشد حدود {beard.growthTimeFa} · {beard.styleVibeFa}
                       </div>
                     </div>
@@ -694,8 +713,13 @@ export function BeardAdvisor({
                   <h2 id="beard-detail-title" className="text-lg font-bold text-[#141513] mt-0.5">
                     {detailItem.nameFa}
                   </h2>
-                  <div className="text-xs text-[#6B6D67] mt-0.5">
-                    {detailItem.englishName} · {detailItem.styleVibeFa}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B6D67] mt-1">
+                    <StyleSearchChip
+                      term={detailItem.englishName}
+                      query={`${detailItem.englishName} beard`}
+                      size="md"
+                    />
+                    <span>{detailItem.styleVibeFa}</span>
                   </div>
                 </div>
               </div>

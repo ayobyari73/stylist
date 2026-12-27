@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ScrollText,
   Search,
+  Send,
   Smartphone,
   Star,
   Terminal,
@@ -45,11 +46,18 @@ interface SavedLeadRecord {
 interface SavedFeedbackRecord {
   id: string;
   createdAt: string;
-  rating: number;
+  rating: number | null;
   message: string;
   name: string;
   phone: string;
   faceShape: string;
+  telegramStatus?: "sent" | "failed" | "not_configured";
+  telegramError?: string;
+}
+
+interface TelegramStatusState {
+  configured: boolean;
+  channelId: string | null;
 }
 
 interface BehaviorConsoleProps {
@@ -127,6 +135,8 @@ export function BehaviorConsole({
   const [feedbackCount, setFeedbackCount] = useState<number>(0);
   const [mobileInstallCount, setMobileInstallCount] = useState<number>(0);
   const [aiStatus, setAiStatus] = useState<AiStatusState | null>(null);
+  const [telegramStatus, setTelegramStatus] = useState<TelegramStatusState | null>(null);
+  const [resendingFeedbackId, setResendingFeedbackId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [recording, setRecording] = useState<boolean>(() => isBehaviorRecording());
   const [categoryFilter, setCategoryFilter] = useState<"all" | BehaviorCategory>("all");
@@ -164,6 +174,9 @@ export function BehaviorConsole({
       if (data?.aiStatus && typeof data.aiStatus === "object") {
         setAiStatus(data.aiStatus as AiStatusState);
       }
+      if (data?.telegramStatus && typeof data.telegramStatus === "object") {
+        setTelegramStatus(data.telegramStatus as TelegramStatusState);
+      }
     } catch {
       // Keep last loaded state on transient network drop
     } finally {
@@ -192,6 +205,9 @@ export function BehaviorConsole({
         setFeedback(data.feedback);
         setFeedbackCount(data.feedback.length);
       }
+      if (data?.telegramStatus && typeof data.telegramStatus === "object") {
+        setTelegramStatus(data.telegramStatus as TelegramStatusState);
+      }
     } catch {
       // Keep last loaded state
     }
@@ -216,6 +232,52 @@ export function BehaviorConsole({
       }
     } catch {
       // Ignore network errors
+    }
+  };
+
+  const handleDeleteFeedback = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (res.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (res.ok) {
+        setFeedback((prev) => {
+          const next = prev.filter((item) => item.id !== id);
+          setFeedbackCount(next.length);
+          return next;
+        });
+      }
+    } catch {
+      // Ignore network errors
+    }
+  };
+
+  const handleResendFeedback = async (id: string) => {
+    setResendingFeedbackId(id);
+    try {
+      const res = await fetch(`/api/admin/feedback/${encodeURIComponent(id)}/resend`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (res.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (data?.item) {
+        setFeedback((prev) =>
+          prev.map((entry) => (entry.id === id ? (data.item as SavedFeedbackRecord) : entry))
+        );
+      }
+    } catch {
+      // Ignore network errors
+    } finally {
+      setResendingFeedbackId(null);
     }
   };
 
@@ -582,10 +644,28 @@ export function BehaviorConsole({
           </section>
 
           <section className="bg-white rounded-2xl border border-[#E5E5E0] p-5 space-y-4">
-            <h2 className="text-base font-bold text-[#141513] inline-flex items-center gap-2">
-              <MessageSquareHeart className="w-4 h-4 text-[#A87F43]" />
-              <span>بازخوردهای کاربران ({formatFaNumber(feedback.length)})</span>
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#141513] inline-flex items-center gap-2">
+                <MessageSquareHeart className="w-4 h-4 text-[#A87F43]" />
+                <span>بازخوردهای کاربران ({formatFaNumber(feedback.length)})</span>
+              </h2>
+              {telegramStatus && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                    telegramStatus.configured
+                      ? "bg-[#EDF4F2] text-[#0F5C4D] border border-[#CBE0D9]"
+                      : "bg-[#FEF6E7] text-[#8B632B] border border-[#EFE0BE]"
+                  }`}
+                >
+                  <Send className="w-3 h-3" />
+                  {telegramStatus.configured ? (
+                    <span dir="ltr">Telegram Auto-Post: {telegramStatus.channelId}</span>
+                  ) : (
+                    <span>ارسال خودکار به کانال تلگرام غیرفعال (نیاز به تنظیم TELEGRAM_BOT_TOKEN و TELEGRAM_CHANNEL_ID)</span>
+                  )}
+                </span>
+              )}
+            </div>
             {feedback.length === 0 ? (
               <div className="py-8 text-center text-sm text-[#6B6D67]">
                 هنوز بازخوردی ثبت نشده است.
@@ -593,20 +673,63 @@ export function BehaviorConsole({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {feedback.map((item) => (
-                  <article key={item.id} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-2">
+                  <article key={item.id} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-bold text-[#141513]">
                         {item.name || "کاربر"}
                         {item.phone ? ` · ${item.phone}` : ""}
                       </span>
-                      <span className="inline-flex items-center gap-0.5 text-[#A87F43]">
-                        <Star className="w-3.5 h-3.5 fill-[#A87F43]" />
-                        <span className="font-bold tabular-nums">{formatFaNumber(item.rating)}/۵</span>
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {item.rating !== null && (
+                          <span className="inline-flex items-center gap-0.5 text-[#A87F43]">
+                            <Star className="w-3.5 h-3.5 fill-[#A87F43]" />
+                            <span className="font-bold tabular-nums">{formatFaNumber(item.rating)}/۵</span>
+                          </span>
+                        )}
+                        {telegramStatus?.configured && item.telegramStatus !== "sent" && (
+                          <button
+                            type="button"
+                            data-log-ignore="true"
+                            disabled={resendingFeedbackId === item.id}
+                            onClick={() => handleResendFeedback(item.id)}
+                            title="ارسال مجدد به کانال تلگرام"
+                            aria-label="ارسال مجدد به تلگرام"
+                            className="p-1.5 rounded-lg text-[#0F5C4D] hover:bg-[#EDF4F2] disabled:opacity-50 cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-log-ignore="true"
+                          onClick={() => handleDeleteFeedback(item.id)}
+                          title="حذف بازخورد"
+                          aria-label="حذف بازخورد"
+                          className="p-1.5 rounded-lg text-[#991B1B] hover:bg-[#FEF2F2] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-sm text-[#2D2F2B] leading-relaxed">{item.message}</p>
-                    <div className="text-[11px] text-[#6B6D67] flex items-center justify-between">
+                    <p className="text-sm text-[#2D2F2B] leading-relaxed whitespace-pre-line">{item.message}</p>
+                    <div className="text-[11px] text-[#6B6D67] flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#ECE9E2]">
                       <span>{FACE_SHAPES[item.faceShape as FaceShapeId]?.nameFa ?? item.faceShape}</span>
+                      <span
+                        className={`font-semibold ${
+                          item.telegramStatus === "sent"
+                            ? "text-[#0F5C4D]"
+                            : item.telegramStatus === "failed"
+                              ? "text-[#991B1B]"
+                              : "text-[#8B632B]"
+                        }`}
+                        title={item.telegramError || undefined}
+                      >
+                        {item.telegramStatus === "sent"
+                          ? "ارسال‌شده به تلگرام"
+                          : item.telegramStatus === "failed"
+                            ? "خطا در ارسال تلگرام"
+                            : "ثبت‌شده در پنل مدیریت"}
+                      </span>
                       <span>{new Date(item.createdAt).toLocaleString("fa-IR")}</span>
                     </div>
                   </article>

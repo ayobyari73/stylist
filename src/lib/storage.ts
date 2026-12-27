@@ -47,6 +47,21 @@ export function loadUserProfile(): UserProfile | null {
         ...(typeof parsed.phone === "string" && parsed.phone.trim()
           ? { phone: parsed.phone.trim() }
           : {}),
+        ...(parsed.hairTexture ? { hairTexture: parsed.hairTexture } : {}),
+        ...(parsed.hairDensity ? { hairDensity: parsed.hairDensity } : {}),
+        ...(parsed.foreheadHeight ? { foreheadHeight: parsed.foreheadHeight } : {}),
+        ...(parsed.templeRecession ? { templeRecession: parsed.templeRecession } : {}),
+        ...(parsed.cowlickFront ? { cowlickFront: parsed.cowlickFront } : {}),
+        ...(parsed.beardPattern ? { beardPattern: parsed.beardPattern } : {}),
+        ...(parsed.browWidth ? { browWidth: parsed.browWidth } : {}),
+        ...(typeof parsed.currentGlassesCode === "string" && parsed.currentGlassesCode.trim()
+          ? { currentGlassesCode: parsed.currentGlassesCode.trim() }
+          : {}),
+        ...(parsed.wearsRxGlasses ? { wearsRxGlasses: parsed.wearsRxGlasses } : {}),
+        ...(parsed.noseBridge ? { noseBridge: parsed.noseBridge } : {}),
+        ...(parsed.chinProjection ? { chinProjection: parsed.chinProjection } : {}),
+        ...(parsed.neckLength ? { neckLength: parsed.neckLength } : {}),
+        ...(parsed.hijabStyle ? { hijabStyle: parsed.hijabStyle } : {}),
       };
     }
     return null;

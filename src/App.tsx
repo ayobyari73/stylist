@@ -662,6 +662,7 @@ export default function App() {
                       gender: userProfile.gender,
                     }
                   : null,
+                hairTexture: userProfile?.hairTexture ?? null,
               }),
             });
 
@@ -1216,6 +1217,7 @@ export default function App() {
             maxManualRetries={MAX_MANUAL_RETRIES}
             stylePreference={stylePreference}
             userProfile={userProfile}
+            onUserProfileChange={handleUserProfileChange}
             onSavePhone={handleSavePhone}
             onChangeStyleAndReanalyze={handleChangeStyleAndReanalyze}
             onRetryAi={handleRetryAi}
@@ -1285,7 +1287,7 @@ export default function App() {
                       : "text-[#555650] hover:text-[#161715]"
                   }`}
                 >
-                  مدل‌های ریش (۱۸)
+                  مدل‌های ریش (۳۰)
                 </button>
                 <button
                   type="button"
@@ -1305,7 +1307,7 @@ export default function App() {
                       : "text-[#555650] hover:text-[#161715]"
                   }`}
                 >
-                  مدل‌های مو (۱۸)
+                  مدل‌های مو (۳۶)
                 </button>
               </div>
             </div>
@@ -1320,6 +1322,8 @@ export default function App() {
               <HairStyleAdvisor
                 detectedShape={latestShape}
                 stylePreference={stylePreference}
+                userProfile={userProfile}
+                metrics={session?.geometric?.metrics ?? null}
                 onStartScan={() => setActiveTab("scan")}
               />
             )}

@@ -16,8 +16,24 @@ export function BeardDiagram({
   const lightStubbleFill = active ? "rgba(15, 92, 77, 0.12)" : "rgba(45, 47, 43, 0.1)";
   const faceStroke = active ? "#0F5C4D" : "#787A73";
 
+  const BEARD_SVG_ALIAS: Partial<Record<BeardStyleKey, BeardStyleKey>> = {
+    shadow_stubble: "light_stubble",
+    medium_stubble: "heavy_stubble",
+    low_cheek_boxed: "short_boxed",
+    tapered_short: "short_boxed",
+    corporate_short: "short_boxed",
+    hollywoodian: "fade_boxed",
+    bandholz: "imperial_full",
+    extended_goatee: "full_goatee",
+    chin_curtain: "chin_strap",
+    beardstache: "chevron_mustache",
+    handlebar_mustache: "chevron_mustache",
+    pencil_mustache: "chevron_mustache",
+  };
+  const renderKey: BeardStyleKey = BEARD_SVG_ALIAS[styleKey] ?? styleKey;
+
   const renderBeardZone = () => {
-    switch (styleKey) {
+    switch (renderKey) {
       case "clean_shaven":
         return (
           <g>

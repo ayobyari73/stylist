@@ -26,8 +26,8 @@ import {
   X,
 } from "lucide-react";
 import { getBeardsForFaceShape } from "../data/beardStyles";
-import { getFramesForFaceShape } from "../data/glassesStyles";
-import { getHairstylesForFaceShape } from "../data/hairStyles";
+import { getFramesForFaceShape, WOMEN_ACCENT_GUIDE } from "../data/glassesStyles";
+import { getHairstylesForFaceShape, recommendBangsForContext } from "../data/hairStyles";
 import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
 import { getGeometricStylingFallback } from "../data/geometricStyling";
 import {
@@ -36,6 +36,15 @@ import {
   StyleCardStepItem,
 } from "../lib/styleCardGenerator";
 import { isValidPhoneNumber, normalizePhoneNumber } from "../lib/storage";
+import {
+  buildEffectiveStylistContext,
+  HAIR_TEXTURE_LABELS,
+  HAIR_TEXTURE_OPTIONS,
+  resolveGlassesWithEnsembleHarmony,
+  scoreBeardForContext,
+  scoreGlassesForContext,
+  scoreHairstyleForContext,
+} from "../lib/stylistEngine";
 import { logBehavior } from "../lib/behaviorLogger";
 import {
   APP_SHARE_TAGLINE,
@@ -54,6 +63,7 @@ import {
 } from "../types/face";
 import { BeardDiagram } from "./BeardDiagram";
 import { GlassesDiagram } from "./GlassesDiagram";
+import { StyleSearchChip } from "./StyleSearchChip";
 import { GlassesTryOnModal } from "./GlassesTryOnModal";
 import { HairDiagram } from "./HairDiagram";
 import { ShapeDiagram } from "./ShapeDiagram";
@@ -73,6 +83,7 @@ interface AnalysisReportProps {
   maxManualRetries?: number;
   stylePreference: StylePreference;
   userProfile?: UserProfile | null;
+  onUserProfileChange?: (profile: UserProfile) => void;
   onSavePhone?: (phone: string) => void;
   onChangeStyleAndReanalyze: (pref: StylePreference) => void;
   onRetryAi: () => void;
@@ -259,6 +270,7 @@ export function AnalysisReport({
   maxManualRetries = 3,
   stylePreference,
   userProfile = null,
+  onUserProfileChange,
   onSavePhone,
   onChangeStyleAndReanalyze,
   onRetryAi,
@@ -338,7 +350,7 @@ export function AnalysisReport({
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs text-[#3F413C] mb-6">
               <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">محاسبه ۴۷۸ نقطه چهره</div>
-              <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">تست مجازی ۱۸ فریم عینک</div>
+              <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">تست مجازی ۲۹ فریم عینک</div>
               <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">فیلتر هوشمند سن و جنسیت</div>
               <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">کارت قابل ذخیره و اشتراک</div>
             </div>
@@ -388,8 +400,41 @@ export function AnalysisReport({
     ? "neutral"
     : userProfile?.gender ?? stylePreference;
   const fallbackBeards = getBeardsForFaceShape(finalShapeId);
-  const fallbackFrames = getFramesForFaceShape(finalShapeId);
-  const fallbackHairstyles = getHairstylesForFaceShape(finalShapeId, effectiveCatalogPref);
+  const fallbackFrames = getFramesForFaceShape(finalShapeId, effectiveCatalogPref);
+  const fallbackHairstyles = getHairstylesForFaceShape(finalShapeId, effectiveCatalogPref, isChild);
+  const stylistCtx = buildEffectiveStylistContext(
+    finalShapeId,
+    metrics,
+    userProfile,
+    aiAnalysis?.structuredTraits ?? null
+  );
+  const rankedHairResults = fallbackHairstyles.recommended
+    .map((h) => scoreHairstyleForContext(h, stylistCtx))
+    .sort((a, b) => b.score - a.score);
+  const topHairScored = rankedHairResults[0] ?? null;
+
+  const rankedBeardResults = !hideBeard
+    ? fallbackBeards.recommended
+        .map((b) => scoreBeardForContext(b, stylistCtx))
+        .sort((a, b) => b.score - a.score)
+    : [];
+  const topBeardScored = rankedBeardResults[0] ?? null;
+
+  const rawRankedGlasses = fallbackFrames.recommended
+    .map((f) => scoreGlassesForContext(f, stylistCtx))
+    .sort((a, b) => b.score - a.score);
+  const glassesHarmony = !isChild
+    ? resolveGlassesWithEnsembleHarmony(rawRankedGlasses, topBeardScored, topHairScored)
+    : { top: rawRankedGlasses[0] ?? null, noteFa: undefined };
+  const topGlassesScored = glassesHarmony.top;
+  const rankedGlassesResults = topGlassesScored
+    ? [topGlassesScored, ...rawRankedGlasses.filter((g) => g.item.key !== topGlassesScored.item.key)]
+    : rawRankedGlasses;
+
+  const topBangs = effectiveGender === "female" && !isChild
+    ? recommendBangsForContext(stylistCtx.hairTexture, stylistCtx.foreheadHeight, stylistCtx.eyeSize)[0] ?? null
+    : null;
+  const womenAccent = WOMEN_ACCENT_GUIDE[finalShapeId];
   const fallbackStyling = getGeometricStylingFallback(finalShapeId, effectiveCatalogPref);
   const aiBeardGuide = !hideBeard ? aiAnalysis?.beardGuide ?? null : null;
   const aiGlassesGuide = aiAnalysis?.glassesGuide ?? null;
@@ -403,54 +448,54 @@ export function AnalysisReport({
       ? `خانم${userProfile?.age ? ` · ${formatFaNumber(userProfile.age)} سال` : ""}`
       : `آقا${userProfile?.age ? ` · ${formatFaNumber(userProfile.age)} سال` : ""}`;
 
-  const topFrameObj = fallbackFrames.recommended[0] ?? null;
+  const topFrameObj = topGlassesScored?.item ?? fallbackFrames.recommended[0] ?? null;
   const aiTopFrame = aiGlassesGuide?.recommendedFrames?.[0] ?? null;
-  const topFrameKey: GlassesFrameKey = aiTopFrame?.frameKey ?? topFrameObj?.key ?? "rectangular";
+  const topFrameKey: GlassesFrameKey = topFrameObj?.key ?? aiTopFrame?.frameKey ?? "rectangular";
   const topFrameName = isChild
-    ? `${(aiTopFrame?.name ?? topFrameObj?.nameFa ?? "فریم گرد انعطاف‌پذیر").replace(/\s*\([^)]*\)\s*/g, "").trim()} (سایز کودک)`
-    : aiTopFrame?.name ?? topFrameObj?.nameFa ?? "فریم مستطیلی";
+    ? `${(topFrameObj?.nameFa ?? "فریم گرد انعطاف‌پذیر").replace(/\s*\([^)]*\)\s*/g, "").trim()} (سایز کودک)`
+    : topFrameObj?.nameFa ?? aiTopFrame?.name ?? "فریم مستطیلی";
   const topFrameShort = topFrameName.replace(/\s*\([^)]*\)\s*/g, "").trim();
   const topFrameFact = isChild
-    ? "سایز سبک و انعطاف‌پذیر ۴۰ تا ۴۶ میلی‌متر با لولاهای مقاوم تا بدون فشار روی بینی، تناسب صورت را حفظ کند."
-    : aiTopFrame?.whyItWorks ||
-      topFrameObj?.shapeBenefit?.[finalShapeId] ||
+    ? "سایز ایمن و انعطاف‌پذیر TR90 با شیشه پلی‌کربنات ضدضربه و پد بینی نرم تا در بازی و مدرسه سر نخورد."
+    : topGlassesScored?.tailoredActionFa ||
+      aiTopFrame?.whyItWorks ||
       topFrameObj?.description ||
       "با ایجاد تعادل بین عرض گونه‌ها و خط فک، فرم صورت را متناسب‌تر نشان می‌دهد.";
   const topFrameTip = isChild
     ? "عرض لنز ۴۰ تا ۴۶ میلی‌متر · دسته منعطف و سبک"
-    : aiTopFrame?.sizeAndBridgeTip ?? topFrameObj?.lensSizeGuide ?? undefined;
+    : topGlassesScored?.templeCodeRange
+      ? `کد دسته: ${topGlassesScored.templeCodeRange}`
+      : topFrameObj?.lensSizeGuide ?? undefined;
 
-  const topBeardItem = fallbackBeards.recommended[0] ?? null;
-  const aiTopBeard = aiBeardGuide?.recommendedBeards?.[0] ?? null;
-  const topBeardName = hideBeard ? undefined : aiTopBeard?.name ?? topBeardItem?.nameFa ?? undefined;
+  const topBeardItem = topBeardScored?.item ?? fallbackBeards.recommended[0] ?? null;
+  const topBeardName = hideBeard ? undefined : topBeardItem?.nameFa ?? undefined;
   const topBeardShort = topBeardName?.replace(/\s*\([^)]*\)\s*/g, "").trim() ?? "ریش مرتب";
   const topBeardFact =
-    aiTopBeard?.whyItWorks ||
-    topBeardItem?.shapeBenefit?.[finalShapeId] ||
+    topBeardScored?.tailoredActionFa ||
     topBeardItem?.description ||
     "با تنظیم حجم ریش در ناحیه چانه و فک، زاویه طبیعی صورت متوازن‌تر می‌شود.";
 
-  const topHairItem = fallbackHairstyles.recommended[0] ?? null;
-  const topHairName = isChild
-    ? "مدل موی کوتاه و راحت کودکانه"
-    : topHairItem?.nameFa ?? "مدل موی متعادل";
-  const topHairShort = isChild
-    ? "کوتاه و راحت کودکانه"
-    : topHairName.replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const topHairItem = topHairScored?.item ?? fallbackHairstyles.recommended[0] ?? null;
+  const topHairName = topHairItem?.nameFa ?? (isChild ? "کوتاه کلاسیک راحت" : "مدل موی متعادل");
+  const topHairShort = topHairName.replace(/\s*\([^)]*\)\s*/g, "").trim();
   const topHairFact = isChild
-    ? "مدل مرتب با چتری سبک یا طرفین جمع‌شده که پیشانی را باز می‌گذارد و مزاحم بازی و مطالعه نیست."
-    : topHairItem?.shapeBenefit?.[finalShapeId] ||
+    ? `${topHairItem?.actionFa ?? "راحت، خنک و مناسب مدرسه و بازی."}${stylistCtx.hasGlasses ? " چون عینک می‌زند، چتری باید بالاتر از لبه فریم باشد." : ""}`
+    : topHairScored?.tailoredActionFa ||
       topHairItem?.description ||
       "تنظیم حجم بالا و کناره‌های مو باعث تعادل بصری بین پیشانی و خط فک می‌شود.";
 
-  const femaleAccentTitle = (resolvedStyling.groomingOrMakeup[0] ?? "ابروی نرم و گوشواره متعادل")
-    .split("،")[0]
-    .split(":")[0]
-    .trim();
-  const femaleAccentFact =
-    resolvedStyling.groomingOrMakeup[0] ||
-    resolvedStyling.necklines[0] ||
-    "انتخاب یقه و اکسسوری متضاد با خط فک، تعادل طبیعی صورت را برجسته‌تر نشان می‌دهد.";
+  const updateProfileTrait = (patch: Partial<UserProfile>) => {
+    if (!onUserProfileChange) return;
+    const base: UserProfile = userProfile ?? {
+      name: "کاربر",
+      age: 26,
+      gender: effectiveGender === "female" ? "female" : "male",
+    };
+    onUserProfileChange({ ...base, ...patch });
+  };
+
+  const femaleAccentTitle = "ابرو، گوشواره و یقه";
+  const femaleAccentFact = womenAccent.tipFa;
 
   // Build exact 3 personalized steps for both the zero-scroll UI AND the downloadable share card
   const personalSteps: StyleCardStepItem[] = isChild
@@ -800,6 +845,26 @@ export function AnalysisReport({
           </div>
         )}
 
+        {/* Golden Rule + Natural Strength Hook (Phase 0+1) */}
+        {!isChild && (
+          <div className="px-4 py-3 rounded-2xl bg-[#EDF4F2] border border-[#CBE0D9] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="space-y-0.5 text-xs leading-relaxed">
+              <div className="text-[#0F5C4D] font-extrabold">
+                قانون طلایی صورت تو: <span className="text-[#161715] font-bold">{stylistCtx.goldenRuleFa}</span>
+              </div>
+              <div className="text-[#3E4F4A]">
+                <span className="font-bold text-[#0F5C4D]">نقطه قوت طبیعی: </span>
+                {stylistCtx.naturalStrengthFa}
+              </div>
+            </div>
+            {stylistCtx.hairTexture && (
+              <span className="self-start sm:self-center px-2.5 py-1 rounded-full bg-white border border-[#CBE0D9] text-[11px] font-bold text-[#0F5C4D] whitespace-nowrap shrink-0">
+                جنس مو: {HAIR_TEXTURE_LABELS[stylistCtx.hairTexture]}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Mobile swipe affordance hint */}
         <div className="md:hidden flex items-center justify-between text-[11px] text-[#75766F] px-0.5">
           <span>برای دیدن هر ۳ پیشنهاد به چپ بکشید</span>
@@ -824,10 +889,38 @@ export function AnalysisReport({
                 <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
                   {personalSteps[0].title}
                 </h2>
+                {topGlassesScored && (
+                  <div className="pt-0.5">
+                    <StyleSearchChip
+                      term={topGlassesScored.item.englishName}
+                      query={`${topGlassesScored.item.englishName} eyeglasses`}
+                    />
+                  </div>
+                )}
                 <p className="text-xs sm:text-[13px] text-[#4A4C47] leading-relaxed">
                   <span className="font-bold text-[#0F5C4D]">چرا می‌آید؟ </span>
                   {personalSteps[0].fact}
                 </p>
+                {topGlassesScored && (
+                  <div className="pt-1.5 border-t border-[#F0EDE6] space-y-1 text-[11px] text-[#4A4C47]">
+                    <div className="flex flex-wrap items-center gap-x-1">
+                      <span className="font-bold text-[#161715]">کد داخل دسته: </span>
+                      <span dir="ltr" className="font-mono font-bold text-[#0F5C4D]">{topGlassesScored.templeCodeRange}</span>
+                    </div>
+                    {!isChild && (
+                      <div>
+                        <span className="font-bold text-[#161715]">پل بینی: </span>
+                        {topGlassesScored.bridgeTipFa}
+                      </div>
+                    )}
+                    {glassesHarmony.noteFa && (
+                      <div className="text-[#8B632B] font-semibold">{glassesHarmony.noteFa}</div>
+                    )}
+                    {!isChild && topGlassesScored.item.vibeSeenAsFa && (
+                      <div className="text-[#0F5C4D] font-semibold pt-0.5">{topGlassesScored.item.vibeSeenAsFa}</div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <div className="px-4 pb-4 flex items-center gap-2">
@@ -874,10 +967,53 @@ export function AnalysisReport({
                 <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
                   {personalSteps[1].title}
                 </h2>
+                {!hideBeard && topBeardScored ? (
+                  <div className="pt-0.5">
+                    <StyleSearchChip
+                      term={topBeardScored.item.englishName}
+                      query={`${topBeardScored.item.englishName} beard`}
+                    />
+                  </div>
+                ) : topHairItem ? (
+                  <div className="pt-0.5">
+                    <StyleSearchChip
+                      term={topHairItem.englishName}
+                      query={`${topHairItem.englishName} haircut`}
+                    />
+                  </div>
+                ) : null}
                 <p className="text-xs sm:text-[13px] text-[#4A4C47] leading-relaxed">
                   <span className="font-bold text-[#0F5C4D]">چرا می‌آید؟ </span>
                   {personalSteps[1].fact}
                 </p>
+                {!hideBeard && topBeardScored ? (
+                  <div className="pt-1.5 border-t border-[#F0EDE6] space-y-1 text-[11px] text-[#4A4C47]">
+                    <div><span className="font-bold text-[#161715]">گونه / چانه: </span>{topBeardScored.item.cheeksMm} / {topBeardScored.item.chinMm}</div>
+                    <div><span className="font-bold text-[#161715]">زمان رسیدن: </span>{topBeardScored.item.growthTimeFa}</div>
+                    {topBeardScored.mustacheTipFa && (
+                      <div><span className="font-bold text-[#161715]">سبیل: </span>{topBeardScored.mustacheTipFa}</div>
+                    )}
+                    <div className="text-[#0F5C4D] font-semibold pt-0.5">{topBeardScored.item.vibeSeenAsFa}</div>
+                  </div>
+                ) : topHairItem ? (
+                  <div className="pt-1.5 border-t border-[#F0EDE6] space-y-1 text-[11px] text-[#4A4C47]">
+                    {topHairItem.actionBrief?.lengthRangeOrAnchorFa && (
+                      <div><span className="font-bold text-[#161715]">قد دقیق: </span>{topHairItem.actionBrief.lengthRangeOrAnchorFa}</div>
+                    )}
+                    {topBangs && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span><span className="font-bold text-[#161715]">چتری مکمل: </span>{topBangs.nameFa}</span>
+                        <StyleSearchChip
+                          term={topBangs.englishName}
+                          query={`${topBangs.englishName} haircut`}
+                        />
+                      </div>
+                    )}
+                    {topHairItem.vibeSeenAsFa && (
+                      <div className="text-[#0F5C4D] font-semibold pt-0.5">{topHairItem.vibeSeenAsFa}</div>
+                    )}
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="px-4 pb-4">
@@ -920,12 +1056,51 @@ export function AnalysisReport({
                 <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
                   {personalSteps[2].title}
                 </h2>
+                {!hideBeard && topHairScored && (
+                  <div className="pt-0.5">
+                    <StyleSearchChip
+                      term={topHairScored.item.englishName}
+                      query={`${topHairScored.item.englishName} haircut`}
+                    />
+                  </div>
+                )}
                 <p className="text-xs sm:text-[13px] text-[#4A4C47] leading-relaxed">
                   <span className="font-bold text-[#0F5C4D]">
                     {isChild ? "نکته مهم: " : "چرا می‌آید؟ "}
                   </span>
                   {personalSteps[2].fact}
                 </p>
+                {effectiveGender === "female" && !isChild && (
+                  <div className="pt-1.5 border-t border-[#F0EDE6] space-y-1 text-[11px] text-[#4A4C47]">
+                    <div><span className="font-bold text-[#161715]">ابرو: </span>{womenAccent.browFa}</div>
+                    <div><span className="font-bold text-[#161715]">گوشواره: </span>{womenAccent.earringsFa}</div>
+                    <div><span className="font-bold text-[#161715]">یقه لباس: </span>{womenAccent.necklineFa}</div>
+                    {stylistCtx.hijabStyle === "full_frame" && (
+                      <div className="text-[#0F5C4D] font-semibold">تمرکز استایل روی قاب جلو و گوشواره سبک برای شال/روسری.</div>
+                    )}
+                  </div>
+                )}
+                {!hideBeard && topHairScored?.item.actionBrief && (
+                  <div className="pt-1.5 border-t border-[#F0EDE6] space-y-1 text-[11px] text-[#4A4C47]">
+                    {topHairScored.item.actionBrief.lengthRangeOrAnchorFa && (
+                      <div>
+                        <span className="font-bold text-[#161715]">بالا/جلو: </span>
+                        {topHairScored.item.actionBrief.lengthRangeOrAnchorFa}
+                      </div>
+                    )}
+                    {topHairScored.item.actionBrief.sideFadeOrGuardFa && (
+                      <div>
+                        <span className="font-bold text-[#161715]">کنار/پشت: </span>
+                        {topHairScored.item.actionBrief.sideFadeOrGuardFa}
+                      </div>
+                    )}
+                    {topHairScored.item.vibeSeenAsFa && (
+                      <div className="text-[#0F5C4D] font-semibold pt-0.5">
+                        {topHairScored.item.vibeSeenAsFa}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <div className="px-4 pb-4">
@@ -940,6 +1115,183 @@ export function AnalysisReport({
             </div>
           </article>
         </div>
+
+        {/* Progressive Profiling Chips: live re-score across ALL 3 branches */}
+        {onUserProfileChange && (
+          <div className="p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#E4E0D8] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-extrabold text-[#161715]">
+                {isChild
+                  ? "تنظیم سریع برای راحتی کودک:"
+                  : "دقیق‌ترش کن (تغییر آنی همه کارت‌ها):"}
+              </span>
+              {!isChild && (
+                <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums font-bold text-[#0F5C4D]">
+                  {topGlassesScored && <span>عینک {formatFaNumber(topGlassesScored.score)}٪</span>}
+                  {!hideBeard && topBeardScored && <span>· ریش {formatFaNumber(topBeardScored.score)}٪</span>}
+                  {topHairScored && <span>· مو {formatFaNumber(topHairScored.score)}٪</span>}
+                </div>
+              )}
+            </div>
+
+            {isChild ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateProfileTrait({
+                      wearsRxGlasses: stylistCtx.hasGlasses ? "no" : "light_rx",
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                    stylistCtx.hasGlasses
+                      ? "bg-[#0F5C4D] text-white"
+                      : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                  }`}
+                >
+                  کودک عینک می‌زند
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {HAIR_TEXTURE_OPTIONS.map((opt) => {
+                  const active = stylistCtx.hairTexture === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateProfileTrait({ hairTexture: opt.id })}
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active ? "bg-[#0F5C4D] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B] hover:border-[#0F5C4D]"
+                      }`}
+                    >
+                      {opt.shortLabelFa}
+                    </button>
+                  );
+                })}
+                <span className="w-px h-4 bg-[#DFDBD2] mx-0.5 hidden sm:inline-block" aria-hidden="true" />
+                {([
+                  { id: "short", label: "پیشانی کوتاه" },
+                  { id: "balanced", label: "پیشانی معمولی" },
+                  { id: "tall", label: "پیشانی بلند" },
+                ] as const).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => updateProfileTrait({ foreheadHeight: f.id })}
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      stylistCtx.foreheadHeight === f.id ? "bg-[#A87F43] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+                {([
+                  { id: "thin", label: "ابروی نازک" },
+                  { id: "medium", label: "ابروی متوسط" },
+                  { id: "thick", label: "ابروی پهن" },
+                ] as const).map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => updateProfileTrait({ browWidth: b.id })}
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                      stylistCtx.browWidth === b.id ? "bg-[#161715] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+                {!hideBeard && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProfileTrait({
+                          beardPattern: stylistCtx.beardPattern === "patchy_cheeks" ? "full_even" : "patchy_cheeks",
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                        stylistCtx.beardPattern === "patchy_cheeks" ? "bg-[#2D2F2B] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                      }`}
+                    >
+                      گونه کم‌پشت
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProfileTrait({
+                          templeRecession: stylistCtx.templeRecession === "none" ? "mild" : "none",
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                        stylistCtx.templeRecession !== "none" ? "bg-[#2D2F2B] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                      }`}
+                    >
+                      شقیقه عقب‌رفته
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProfileTrait({
+                          cowlickFront: stylistCtx.cowlickFront === "flat" ? "upward_swirl" : "flat",
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                        stylistCtx.cowlickFront === "upward_swirl" ? "bg-[#2D2F2B] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                      }`}
+                    >
+                      پاکوت جلو
+                    </button>
+                  </>
+                )}
+                {effectiveGender === "female" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProfileTrait({
+                          neckLength: stylistCtx.neckLength === "short" ? "medium" : "short",
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                        stylistCtx.neckLength === "short" ? "bg-[#2D2F2B] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                      }`}
+                    >
+                      گردن کوتاه
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProfileTrait({
+                          hijabStyle: stylistCtx.hijabStyle === "full_frame" ? "none" : "full_frame",
+                        })
+                      }
+                      className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                        stylistCtx.hijabStyle === "full_frame" ? "bg-[#2D2F2B] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                      }`}
+                    >
+                      شال / روسری
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateProfileTrait({
+                      wearsRxGlasses: stylistCtx.wearsRxGlasses === "high_rx" ? "no" : "high_rx",
+                    })
+                  }
+                  className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                    stylistCtx.wearsRxGlasses === "high_rx" ? "bg-[#991B1B] text-white" : "bg-white border border-[#DFDBD2] text-[#2D2F2B]"
+                  }`}
+                >
+                  شماره عینک بالا
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ROW 1 (Primary Retention): Save Phone + Share Card + Download PNG */}
         <div className="pt-4 border-t border-[#EFEFEA] grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
@@ -1402,26 +1754,30 @@ export function AnalysisReport({
 
             {alternativesOpen === "glasses" && (
               <div className="space-y-3">
-                {fallbackFrames.recommended.slice(1, 3).map((frame) => (
-                  <article key={frame.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-center gap-4">
+                {rankedGlassesResults.slice(1, 3).map((res) => (
+                  <article key={res.item.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-start gap-4">
                     <div className="w-24 h-14 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1.5">
-                      <GlassesDiagram frameKey={frame.key} active className="w-20 h-11" />
+                      <GlassesDiagram frameKey={res.item.key} active className="w-20 h-11" />
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-[11px] font-semibold text-[#A87F43]">جایگزین مناسب</div>
-                      <h3 className="text-sm font-extrabold text-[#161715]">{frame.nameFa}</h3>
-                      <p className="text-xs text-[#4A4C47] leading-relaxed">
-                        {frame.shapeBenefit[finalShapeId] || frame.description}
-                      </p>
-                      <div className="text-[11px] text-[#75766F]">
-                        {isChild ? "سایز کودک: ۴۰ تا ۴۶ میلی‌متر · دسته منعطف" : frame.lensSizeGuide}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-[#A87F43]">{res.matchLabelFa}</span>
+                        <span className="font-mono font-bold text-[#0F5C4D]">{formatFaNumber(res.score)}٪</span>
                       </div>
+                      <h3 className="text-sm font-extrabold text-[#161715]">{res.item.nameFa}</h3>
+                      <StyleSearchChip
+                        term={res.item.englishName}
+                        query={`${res.item.englishName} eyeglasses`}
+                      />
+                      <p className="text-xs text-[#4A4C47] leading-relaxed">{res.tailoredActionFa}</p>
+                      <div className="text-[11px] font-mono text-[#0F5C4D]" dir="ltr">{res.templeCodeRange}</div>
+                      {!isChild && <div className="text-[11px] text-[#0F5C4D] font-semibold">{res.item.vibeSeenAsFa}</div>}
                       {canTryOn && (
                         <button
                           type="button"
                           onClick={() => {
                             setAlternativesOpen(null);
-                            setTryOnFrameKey(frame.key);
+                            setTryOnFrameKey(res.item.key);
                           }}
                           className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#0F5C4D] hover:underline cursor-pointer"
                         >
@@ -1432,25 +1788,37 @@ export function AnalysisReport({
                     </div>
                   </article>
                 ))}
+                {!isChild && topGlassesScored && (
+                  <div className="p-3 rounded-xl bg-[#EDF4F2] border border-[#CBE0D9] text-xs text-[#161715] space-y-1">
+                    <div className="font-bold text-[#0F5C4D]">تست ۱۰ ثانیه‌ای جلوی آینه مغازه:</div>
+                    <ul className="list-disc pr-4 space-y-0.5 text-[#3E4F4A]">
+                      {topGlassesScored.mirrorChecksFa.map((m) => <li key={m}>{m}</li>)}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 
             {alternativesOpen === "beard" && !hideBeard && (
               <div className="space-y-3">
-                {fallbackBeards.recommended.slice(1, 3).map((beard) => (
-                  <article key={beard.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-center gap-4">
+                {rankedBeardResults.slice(1, 3).map((res) => (
+                  <article key={res.item.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-start gap-4">
                     <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1">
-                      <BeardDiagram styleKey={beard.key} active className="w-16 h-20" />
+                      <BeardDiagram styleKey={res.item.key} active className="w-16 h-20" />
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-[11px] font-semibold text-[#A87F43]">جایگزین مناسب</div>
-                      <h3 className="text-sm font-extrabold text-[#161715]">{beard.nameFa}</h3>
-                      <p className="text-xs text-[#4A4C47] leading-relaxed">
-                        {beard.shapeBenefit[finalShapeId] || beard.description}
-                      </p>
-                      <div className="text-[11px] text-[#75766F]">
-                        گونه: {beard.cheeksMm} · چانه: {beard.chinMm}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-[#A87F43]">{res.matchLabelFa}</span>
+                        <span className="font-mono font-bold text-[#0F5C4D]">{formatFaNumber(res.score)}٪</span>
                       </div>
+                      <h3 className="text-sm font-extrabold text-[#161715]">{res.item.nameFa}</h3>
+                      <StyleSearchChip
+                        term={res.item.englishName}
+                        query={`${res.item.englishName} beard`}
+                      />
+                      <p className="text-xs text-[#4A4C47] leading-relaxed">{res.tailoredActionFa}</p>
+                      <div className="text-[11px] text-[#991B1B]"><strong>چی نزن: </strong>{res.tailoredDontDoFa}</div>
+                      <div className="text-[11px] font-semibold text-[#0F5C4D]">{res.item.vibeSeenAsFa}</div>
                     </div>
                   </article>
                 ))}
@@ -1459,17 +1827,36 @@ export function AnalysisReport({
 
             {alternativesOpen === "hair" && (
               <div className="space-y-3">
-                {fallbackHairstyles.recommended.slice(1, 3).map((hair) => (
-                  <article key={hair.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-center gap-4">
+                {rankedHairResults.slice(1, 3).map((res) => (
+                  <article key={res.item.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-start gap-4">
                     <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1">
-                      <HairDiagram styleKey={hair.key} active className="w-16 h-20" />
+                      <HairDiagram styleKey={res.item.key} active className="w-16 h-20" />
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-[11px] font-semibold text-[#A87F43]">جایگزین مناسب</div>
-                      <h3 className="text-sm font-extrabold text-[#161715]">{hair.nameFa}</h3>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-[#A87F43]">{res.matchLabelFa}</span>
+                        <span className="font-mono tabular-nums font-bold text-[#0F5C4D]">
+                          {formatFaNumber(res.score)}٪
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-extrabold text-[#161715]">{res.item.nameFa}</h3>
+                      <StyleSearchChip
+                        term={res.item.englishName}
+                        query={`${res.item.englishName} haircut`}
+                      />
                       <p className="text-xs text-[#4A4C47] leading-relaxed">
-                        {hair.shapeBenefit[finalShapeId] || hair.description}
+                        {res.tailoredActionFa}
                       </p>
+                      {res.item.actionBrief?.dontDoFa && (
+                        <p className="text-[11px] text-[#991B1B]">
+                          <strong>چی نزن: </strong>{res.item.actionBrief.dontDoFa}
+                        </p>
+                      )}
+                      {res.item.vibeSeenAsFa && (
+                        <p className="text-[11px] font-semibold text-[#0F5C4D]">
+                          {res.item.vibeSeenAsFa}
+                        </p>
+                      )}
                     </div>
                   </article>
                 ))}
@@ -1662,16 +2049,25 @@ export function AnalysisReport({
 
             {feedbackStatus === "sent" ? (
               <div className="p-4 rounded-2xl bg-[#EDF4F2] border border-[#CBE0D9] text-sm text-[#0F5C4D] space-y-3 text-center">
-                <div className="font-bold">سپاسگزاریم! بازخورد شما با موفقیت ثبت شد.</div>
-                <a
-                  href={TELEGRAM_CHANNEL_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F5C4D] text-white text-xs font-bold"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>دنبال کردن کانال تلگرام ({TELEGRAM_CHANNEL_HANDLE})</span>
-                </a>
+                <div className="font-bold">
+                  سپاسگزاریم! نظر شما در پنل مدیریت ثبت شد.
+                </div>
+                <p className="text-xs text-[#3E4F4A] leading-relaxed">
+                  اگر می‌خواهید پیامتان مستقیم در تلگرام برای {TELEGRAM_CHANNEL_HANDLE} هم ارسال شود، روی دکمه زیر بزنید:
+                </p>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+                  <a
+                    href={`${TELEGRAM_CHANNEL_URL}?text=${encodeURIComponent(
+                      `بازخورد رخ‌سنج (${feedbackRating}/5 - فرم ${shapeMeta.nameFa}):\n${feedbackMessage.trim()}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold transition-colors"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>ارسال در تلگرام به {TELEGRAM_CHANNEL_HANDLE}</span>
+                  </a>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleFeedbackSubmit} className="space-y-4">
@@ -1706,19 +2102,25 @@ export function AnalysisReport({
 
                 {feedbackStatus === "error" && (
                   <div className="text-xs text-[#991B1B] font-medium">
-                    ارسال بازخورد موقتاً ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید.
+                    ارسال بازخورد موقتاً ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید یا مستقیم به {TELEGRAM_CHANNEL_HANDLE} پیام بدهید.
                   </div>
                 )}
 
                 <div className="flex items-center justify-between gap-2">
                   <a
-                    href={TELEGRAM_CHANNEL_URL}
+                    href={`${TELEGRAM_CHANNEL_URL}${
+                      feedbackMessage.trim()
+                        ? `?text=${encodeURIComponent(
+                            `بازخورد رخ‌سنج (${feedbackRating}/5):\n${feedbackMessage.trim()}`
+                          )}`
+                        : ""
+                    }`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-bold text-[#0F5C4D] hover:underline inline-flex items-center gap-1"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>کانال {TELEGRAM_CHANNEL_HANDLE}</span>
+                    <span>ارسال مستقیم به {TELEGRAM_CHANNEL_HANDLE}</span>
                   </a>
                   <button
                     type="submit"

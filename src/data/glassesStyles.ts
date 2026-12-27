@@ -1,608 +1,486 @@
-import { FaceShapeId, GlassesFrameKey } from "../types/face";
+import {
+  BalanceGoal,
+  BrowWidthType,
+  FaceShapeId,
+  GlassesFrameKey,
+  VisualWeight,
+} from "../types/face";
 
-export type GlassesUsageFilter = "optical" | "sun" | "both";
+export type GlassesUsageCategory = "optical" | "sun" | "both";
+export type GlassesMaterialCategory = "acetate" | "metal" | "mixed" | "rimless";
 export type GlassesWeightFilter = "minimal" | "medium" | "bold";
 export type GlassesWidthFilter = "narrow" | "medium" | "wide";
+export type GlassesCategoryId =
+  | "g_rectangular"
+  | "g_classic"
+  | "g_browline"
+  | "g_round"
+  | "g_cateye_rimless"
+  | "g_aviator";
 
-export interface GlassesFrameCatalogItem {
+export interface GlassesCategoryMeta {
+  id: GlassesCategoryId;
+  labelFa: string;
+  shortLabelFa: string;
+  keywords: string[];
+}
+
+export const GLASSES_CATEGORIES: GlassesCategoryMeta[] = [
+  { id: "g_rectangular", labelFa: "زاویه‌دار و مستطیلی", shortLabelFa: "مستطیلی و مربعی", keywords: ["مستطیلی", "مربعی", "چارگوش", "اسپرت", "Shield"] },
+  { id: "g_classic", labelFa: "کلاسیک همه‌کاره", shortLabelFa: "کلاسیک و ویفرر", keywords: ["ویفرر", "کائوچویی", "پانتو", "کی‌هول", "ولینگتون"] },
+  { id: "g_browline", labelFa: "نیم‌فریم و ابرویی", shortLabelFa: "کلاب‌مستر و ابرویی", keywords: ["کلاب‌مستر", "کلاب‌راند", "ابرویی", "Browline"] },
+  { id: "g_round", labelFa: "گرد و بیضی", shortLabelFa: "گرد و بیضی", keywords: ["گرد", "بیضی", "لنون", "سیم‌فلزی"] },
+  { id: "g_cateye_rimless", labelFa: "بالاکشیده، هندسی و گریف", shortLabelFa: "گربه‌ای و گریف", keywords: ["گربه‌ای", "پروانه‌ای", "شش‌ضلعی", "بدون فریم", "گریف"] },
+  { id: "g_aviator", labelFa: "خلبانی و دوپل", shortLabelFa: "خلبانی و دوپل", keywords: ["خلبانی", "اشکی", "دوپل", "ناویگیتور", "کاراوان"] },
+];
+
+export interface GlassesStyleCatalogItem {
   key: GlassesFrameKey;
   nameFa: string;
   englishName: string;
-  usage: GlassesUsageFilter;
+  categoryId: GlassesCategoryId;
+  categoryLabelFa: string;
+  genderPriority: "male" | "female" | "unisex";
+  usageCategory: GlassesUsageCategory;
   usageLabelFa: string;
-  frameWeight: GlassesWeightFilter;
-  thicknessLabelFa: string;
-  recommendedWidths: GlassesWidthFilter[];
-  widthLabelFa: string;
-  styleVibeFa: string;
-  lensWidthMm: string;
-  bridgeMm: string;
-  templeMm: string;
+  materialCategory: GlassesMaterialCategory;
+  materialLabelFa: string;
+  frameVibeFa: string;
+  vibeSeenAsFa: string;
+  keywords: string[];
+  visualWeight: VisualWeight;
+  browFit: BrowWidthType[];
+  solvesGoals: BalanceGoal[];
+  conflictsWithGoals: BalanceGoal[];
+  avoidSmallEyes?: boolean;
+  avoidLargeEyes?: boolean;
+  avoidHighRx?: boolean;
+  supportsLowBridge?: boolean;
   bestFor: FaceShapeId[];
   goodFor: FaceShapeId[];
   avoidFor: FaceShapeId[];
   lensSizeGuide: string;
-  bridgeAndFitTip: string;
-  materialAndColorTip: string;
+  bridgeGuide: string;
+  bridgeTypeFa?: string;
+  rimThicknessMm: string;
+  dontDoFa: string;
   description: string;
   shapeBenefit: Partial<Record<FaceShapeId, string>>;
   avoidReason?: Partial<Record<FaceShapeId, string>>;
+  // --- Backward-compatible aliases for GlassesAdvisor ---
+  usage: GlassesUsageCategory;
+  frameWeight: GlassesWeightFilter;
+  recommendedWidths: GlassesWidthFilter[];
+  styleVibeFa: string;
+  lensWidthMm: string;
+  bridgeMm: string;
+  templeMm: string;
+  widthLabelFa: string;
+  thicknessLabelFa: string;
+  bridgeAndFitTip: string;
+  materialAndColorTip: string;
 }
 
-export const GLASSES_FRAMES: GlassesFrameCatalogItem[] = [
-  {
-    key: "rectangular",
-    nameFa: "فریم مستطیلی و زاویه‌دار",
-    englishName: "Rectangular",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "medium",
-    thicknessLabelFa: "ضخامت متوسط",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "رسمی و ساختارمند",
-    lensWidthMm: "۵۲–۵۵ میلی‌متر",
-    bridgeMm: "۱۶–۱۸ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["round", "oval"],
-    goodFor: ["heart", "triangle"],
-    avoidFor: ["square", "oblong"],
-    lensSizeGuide: "عرض عدسی ۵۲ تا ۵۵ میلی‌متر · ارتفاع کم تا متوسط",
-    bridgeAndFitTip: "پل بینی متناسب با خط ابرو؛ عرض کل فریم دقیقاً هم‌عرض گونه‌ها باشد.",
-    materialAndColorTip: "کائوچویی تیره (مشکی مات، لاک‌پشتی، سرمه‌ای) یا فلزی تیتانیومی برای ایجاد ساختار واضح.",
-    description:
-      "فریم مستطیلی با خطوط افقی صاف و گوشه‌های تعریف‌شده که به صورت ساختار و کشیدگی افقی می‌دهد.",
-    shapeBenefit: {
-      round: "بهترین انتخاب برای شکستن انحنای صورت گرد؛ زوایای صاف آن چهره را لاغرتر و کشیده‌تر نشان می‌دهد.",
-      oval: "به‌راحتی با تقارن صورت بیضی هماهنگ می‌شود و جلوه‌ای رسمی و حرفه‌ای می‌سازد.",
-      heart: "مدل‌های با حاشیه ظریف‌تر، عرض پیشانی را بدون سنگینی اضافه متعادل می‌کنند.",
-      triangle: "در صورت انتخاب بخش بالایی کمی پررنگ‌تر، نگاه را به سمت بالای چهره هدایت می‌کند.",
-    },
-    avoidReason: {
-      square: "تکرار زوایای تیز و خطوط افقی، سفتی و عرض فک مربعی را تشدید می‌کند.",
-      oblong: "فریم‌های مستطیلی خیلی باریک و کم‌ارتفاع، کشیدگی عمودی صورت مستطیلی را بیشتر نمایان می‌کنند.",
-    },
-  },
-  {
-    key: "half_rim_rect",
-    nameFa: "نیم‌فریم مستطیلی (آبرویی ظریف)",
-    englishName: "Half-Rim / Semi-Rimless",
-    usage: "optical",
-    usageLabelFa: "طبی",
-    frameWeight: "minimal",
-    thicknessLabelFa: "ظریف و سبک",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "اداری و مدرن",
-    lensWidthMm: "۵۱–۵۴ میلی‌متر",
-    bridgeMm: "۱۷–۱۹ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["round", "triangle", "oval"],
-    goodFor: ["heart", "diamond"],
-    avoidFor: ["square"],
-    lensSizeGuide: "عرض عدسی ۵۱ تا ۵۴ میلی‌متر · لبه پایینی باز با نخ نایلونی",
-    bridgeAndFitTip: "بخش بالایی مستقیم باید زیر خط ابرو بنشیند و وزن سبک آن برای کار طولانی‌مدت عالی است.",
-    materialAndColorTip: "تیتانیوم یا استیل مشکی، دودی و سرمه‌ای مات.",
-    description:
-      "فریم طبی بسیار سبک با حاشیه مشخص در بالا و پایینِ بدون قاب که نگاه را به نیمه بالایی چهره می‌کشاند و گونه‌ها را باز نگه می‌دارد.",
-    shapeBenefit: {
-      round: "لبه افقی بالایی ساختار می‌دهد بدون آنکه پایین صورت را سنگین یا کوتاه کند.",
-      triangle: "خط بالایی قوی‌تر تعادل فوق‌العاده‌ای با خط فک پهن می‌سازد.",
-      oval: "حالتی حرفه‌ای، آرام و بی‌آلایش روی صورت بیضی ایجاد می‌کند.",
-    },
-    avoidReason: {
-      square: "زاویه تیز لبه بالا ممکن است با فک مربعی هم‌جهت و سخت به نظر برسد.",
-    },
-  },
-  {
-    key: "wayfarer",
-    nameFa: "فریم ویفرر کلاسیک",
-    englishName: "Wayfarer",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "medium",
-    thicknessLabelFa: "ضخامت متوسط تا پر",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "کلاسیک و روزمره",
-    lensWidthMm: "۵۰–۵۴ میلی‌متر",
-    bridgeMm: "۱۸–۲۲ میلی‌متر",
-    templeMm: "۱۴۵ میلی‌متر",
-    bestFor: ["oval", "round", "oblong"],
-    goodFor: ["triangle", "diamond"],
-    avoidFor: ["square"],
-    lensSizeGuide: "عرض عدسی ۵۰ تا ۵۴ میلی‌متر · ارتفاع عدسی متوسط",
-    bridgeAndFitTip: "بالای فریم کمی از شقیقه پهن‌تر است و پل کلیدی (Keyhole) روی بینی می‌نشیند.",
-    materialAndColorTip: "استات مشکی، هاوانا (قهوه‌ای رگه‌دار) یا شفاف دودی.",
-    description:
-      "فریم ذوزنقه‌ای کلاسیک که بخش بالایی آن اندکی عریض‌تر از پایین است و با اکثر استایل‌های روزمره و رسمی هماهنگ می‌شود.",
-    shapeBenefit: {
-      oval: "توازن بی‌نقصی با ابعاد استاندارد صورت بیضی برقرار می‌کند.",
-      round: "گوشه‌های بالایی کمی کشیده به سمت بیرون، ساختار و زاویه طبیعی به صورت گرد می‌دهد.",
-      oblong: "ارتفاع مناسب عدسی و عرض بالای فریم، طول عمودی صورت کشیده را می‌شکند.",
-      triangle: "تأکید بصری روی بخش بالایی صورت، پهنای خط فک را متعادل می‌کند.",
-    },
-    avoidReason: {
-      square: "مدل‌های خیلی ضخیم و زاویه‌دار آن می‌توانند با فک مربعی رقابت کنند (بهتر است لبه‌های گردتر انتخاب شود).",
-    },
-  },
-  {
-    key: "d_frame",
-    nameFa: "فریم D-Frame ضخیم",
-    englishName: "D-Frame / Bold Acetate",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "bold",
-    thicknessLabelFa: "کائوچوی ضخیم",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "مدرن و جسور",
-    lensWidthMm: "۵۱–۵۴ میلی‌متر",
-    bridgeMm: "۱۹–۲۱ میلی‌متر",
-    templeMm: "۱۴۵ میلی‌متر",
-    bestFor: ["round", "oval", "oblong"],
-    goodFor: ["triangle"],
-    avoidFor: ["heart", "square"],
-    lensSizeGuide: "عرض عدسی ۵۱ تا ۵۴ میلی‌متر · بالای صاف و پایین کمی گرد",
-    bridgeAndFitTip: "بالای صاف فریم کنتراست بالایی می‌سازد؛ روی پل بینی متوسط تا پهن عالی می‌نشیند.",
-    materialAndColorTip: "استات سنگین مشکی، سبز زیتونی تیره، کهربایی یا شفاف عسلی.",
-    description:
-      "مدل مدرن با خط ابروی کاملاً صاف و پایین گرد مانند حرف D برعکس؛ مناسب برای ساختن یک امضای بصری قدرتمند.",
-    shapeBenefit: {
-      round: "خط صاف بالا همراه با انحنای کنترل‌شده پایین، صورت گرد را خوش‌تراش نشان می‌دهد.",
-      oblong: "ضخامت کائوچویی و ارتفاع عدسی، کشیدگی عمودی صورت را متعادل می‌کند.",
-      oval: "استایل معاصر و معماری‌گونه جذابی روی صورت بیضی ایجاد می‌کند.",
-    },
-    avoidReason: {
-      heart: "سنگینی بالای فریم پهنای پیشانی صورت قلبی را بیش از حد افزایش می‌دهد.",
-      square: "لبه‌های ضخیم و صاف بالای چشم ممکن است چهره را سخت و سنگین نشان دهند.",
-    },
-  },
-  {
-    key: "horn_rimmed",
-    nameFa: "فریم هورن‌ریمد (کائوچویی پهن)",
-    englishName: "Horn-Rimmed",
-    usage: "optical",
-    usageLabelFa: "عمدتاً طبی",
-    frameWeight: "bold",
-    thicknessLabelFa: "ضخیم با لبه گرد",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "آکادمیک و وینتیج",
-    lensWidthMm: "۴۸–۵۱ میلی‌متر",
-    bridgeMm: "۱۸–۲۰ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["oval", "triangle", "diamond"],
-    goodFor: ["round"],
-    avoidFor: ["heart", "square"],
-    lensSizeGuide: "عرض عدسی ۴۸ تا ۵۱ میلی‌متر · عدسی گرد-مربعی با بالا ضخیم‌تر",
-    bridgeAndFitTip: "برای صورت‌های باریک تا متوسط بسیار شیک است؛ دقت کنید گوشه فریم روی شقیقه فشار نیاورد.",
-    materialAndColorTip: "استات لاک‌پشتی کلاسیک، مشکی یا قهوه‌ای تیره.",
-    description:
-      "طراحی شاخص با فریم نسبتاً ضخیم که به بخش بالایی چشم و ابرو تاکید می‌دهد و برای استایل‌های کلاسیک و کتابخوانی محبوب است.",
-    shapeBenefit: {
-      triangle: "وزن بصری در نیمه بالایی صورت، تعادل عالی با فک پهن می‌سازد.",
-      diamond: "به پیشانی باریک صورت لوزی عرض بصری اضافه می‌کند.",
-      oval: "با تناسب متعادل صورت بیضی جلوه‌ای هوشمندانه و اصیل دارد.",
-    },
-    avoidReason: {
-      heart: "حجم بالا در خط ابرو پیشانی پهن را برجسته‌تر می‌کند.",
-      square: "خطوط ضخیم و برجسته می‌توانند زوایای فک مربعی را دوچندان نشان دهند.",
-    },
-  },
-  {
-    key: "browline",
-    nameFa: "فریم کلاب‌مستر / نیم‌فریم بالا",
-    englishName: "Browline / Clubmaster",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "medium",
-    thicknessLabelFa: "بالا ضخیم · پایین ظریف",
-    recommendedWidths: ["narrow", "medium", "wide"],
-    widthLabelFa: "همه عرض‌ها",
-    styleVibeFa: "کلاسیک و باوقار",
-    lensWidthMm: "۴۹–۵۲ میلی‌متر",
-    bridgeMm: "۱۹–۲۱ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["triangle", "diamond", "oval", "round"],
-    goodFor: ["oblong"],
-    avoidFor: ["heart"],
-    lensSizeGuide: "عرض عدسی ۴۹ تا ۵۲ میلی‌متر · تمرکز بصری روی خط ابرو",
-    bridgeAndFitTip: "لبه بالایی فریم باید دقیقاً منطبق با قوس طبیعی ابروها باشد (نه بالاتر از ابرو).",
-    materialAndColorTip: "ترکیب کائوچوی تیره در بالا با فریم فلزی طلایی یا نقره‌ای در پایین.",
-    description:
-      "طراحی شاخص با لبه بالایی پررنگ و نیمه پایینی فلزی ظریف که عرض بصری ناحیه پیشانی و چشم‌ها را تقویت می‌کند.",
-    shapeBenefit: {
-      triangle: "بهترین انتخاب علمی برای صورت مثلثی؛ سنگینی بخش بالایی، پهنای خط فک را کاملاً متعادل می‌کند.",
-      diamond: "به پیشانی باریک‌تر جلوه و عرض بیشتری می‌دهد و با گونه‌های بلند هماهنگی عالی دارد.",
-      round: "خط افقی مشخص در بالای چشم‌ها به چهره گرد ساختار و تمرکز می‌دهد.",
-      oval: "استایلی کلاسیک و دقیق می‌سازد که با تناسبات بیضی کاملاً هم‌خوانی دارد.",
-    },
-    avoidReason: {
-      heart: "تأکید و ضخامت زیاد روی خط ابرو، پیشانی پهن صورت قلبی را بیش از حد برجسته می‌کند.",
-    },
-  },
-  {
-    key: "club_round",
-    nameFa: "فریم کلاب‌راند (نیم‌فریم گرد)",
-    englishName: "Clubround",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "medium",
-    thicknessLabelFa: "بالا کائوچو · پایین فلزی گرد",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "هنری و مدرن",
-    lensWidthMm: "۴۹–۵۱ میلی‌متر",
-    bridgeMm: "۱۹ میلی‌متر",
-    templeMm: "۱۴۵ میلی‌متر",
-    bestFor: ["square", "diamond", "triangle", "oval"],
-    goodFor: ["oblong"],
-    avoidFor: ["round", "heart"],
-    lensSizeGuide: "عرض عدسی ۴۹ تا ۵۱ میلی‌متر · قوس نرم پایینی همراه ابروی کائوچویی",
-    bridgeAndFitTip: "انحنای پایینی از برخورد با گونه جلوگیری می‌کند و برای استایل‌های شهری بسیار منعطف است.",
-    materialAndColorTip: "ترکیب استات قهوه‌ای رگه‌دار یا مشکی با پل طلایی یا برنزی.",
-    description:
-      "ترکیب هوشمندانه ابروی کلاب‌مستر با عدسی گرد؛ هم‌زمان ساختار بالا را دارد و تیزی فک را نرم می‌کند.",
-    shapeBenefit: {
-      square: "گردی پایین عدسی، زاویه فک را لطیف کرده و ابروی بالا تقارن می‌سازد.",
-      triangle: "تاکید بالا عرض پیشانی را جبران کرده و پایین سبک آن فک را برجسته نمی‌کند.",
-      diamond: "بسیار زیبا با گونه‌های بلند و پیشانی باریک هماهنگ می‌شود.",
-    },
-    avoidReason: {
-      round: "گردی پایین عدسی می‌تواند انحنای صورت گرد را تکرار کند.",
-      heart: "لبه پررنگ بالا ممکن است پیشانی پهن را برجسته‌تر نشان دهد.",
-    },
-  },
-  {
-    key: "aviator",
-    nameFa: "فریم خلبانی",
-    englishName: "Aviator",
-    usage: "sun",
-    usageLabelFa: "آفتابی (و طبی ظریف)",
-    frameWeight: "minimal",
-    thicknessLabelFa: "فلزی ظریف",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "کلاسیک و آزاد",
-    lensWidthMm: "۵۵–۵۸ میلی‌متر",
-    bridgeMm: "۱۴–۱۶ میلی‌متر",
-    templeMm: "۱۳۵–۱۴۵ میلی‌متر",
-    bestFor: ["square", "heart", "oval", "oblong"],
-    goodFor: ["triangle"],
-    avoidFor: ["round"],
-    lensSizeGuide: "عرض عدسی ۵۵ تا ۵۸ میلی‌متر · شکل اشکی با دو پل",
-    bridgeAndFitTip: "لبه پایینی عدسی هنگام لبخند نباید به گونه‌ها برخورد کند.",
-    materialAndColorTip: "فلز سبک طلایی، دودی یا نقره‌ای با عدسی سبز، قهوه‌ای یا دودی گرادیان.",
-    description:
-      "طراحی اشکی کلاسیک با دو پل باریک روی بینی که نیمه پایینی صورت را لطیف کرده و پوشش نوری بالایی دارد.",
-    shapeBenefit: {
-      square: "انحنای اشکی پایین عدسی، زاویه تیز فک مربعی را نرم و متعادل می‌کند.",
-      heart: "بخش پایینی عریض‌تر عدسی، تعادل بصری زیبایی با چانه باریک ایجاد می‌کند.",
-      oblong: "ارتفاع زیاد عدسی و دو پل افقی، کشیدگی عمودی صورت مستطیلی را به بهترین شکل می‌شکند.",
-      oval: "به‌طور طبیعی با هندسه متوازن چهره بیضی می‌نشیند.",
-    },
-    avoidReason: {
-      round: "اگر اندازه آن بیش از حد بزرگ و منحنی باشد می‌تواند حالت گردی گونه‌ها را بیشتر نشان دهد.",
-    },
-  },
-  {
-    key: "navigator",
-    nameFa: "فریم ناویگیتور (خلبانی مربعی)",
-    englishName: "Navigator",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "minimal",
-    thicknessLabelFa: "فلزی ظریف با دو پل",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "رترو و جذاب",
-    lensWidthMm: "۵۴–۵۷ میلی‌متر",
-    bridgeMm: "۱۵–۱۷ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["round", "oval", "oblong"],
-    goodFor: ["heart", "diamond"],
-    avoidFor: ["square"],
-    lensSizeGuide: "عرض عدسی ۵۴ تا ۵۷ میلی‌متر · نسخه زاویه‌دارتر از خلبانی با ارتفاع خوب",
-    bridgeAndFitTip: "دو پل افقی روی بینی باعث کوتاه‌تر به نظر رسیدن صورت کشیده و تعریف صورت گرد می‌شود.",
-    materialAndColorTip: "طلایی مات، نقره‌ای یا دودی با عدسی عسلی، سبز یا دودی.",
-    description:
-      "نسخه مدرن و ساختاریافته خلبانی که به‌جای انتهای اشکی گرد، خطوط مربعی نرم دارد و برای اکثر صورت‌ها بسیار خوش‌فرم است.",
-    shapeBenefit: {
-      round: "برخلاف خلبانی گرد، زوایای ملایم ناویگیتور به صورت گرد ساختار و تعریف می‌دهد.",
-      oblong: "ارتفاع عدسی و پل دوبل عمق و عرض دلپذیری به صورت کشیده اضافه می‌کنند.",
-      oval: "ترکیب ایده‌آلی از ظرافت فلزی و خط هندسی روی صورت بیضی است.",
-    },
-    avoidReason: {
-      square: "خطوط مربعی صاف آن با زاویه فک مربعی رقابت می‌کند.",
-    },
-  },
-  {
-    key: "round_classic",
-    nameFa: "فریم گرد کلاسیک",
-    englishName: "Classic Round",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "minimal",
-    thicknessLabelFa: "ظریف تا متوسط",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "مینیمال و هنری",
-    lensWidthMm: "۴۷–۵۱ میلی‌متر",
-    bridgeMm: "۱۹–۲۲ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["square", "diamond", "heart"],
-    goodFor: ["oval", "oblong"],
-    avoidFor: ["round"],
-    lensSizeGuide: "عرض عدسی ۴۷ تا ۵۱ میلی‌متر · عدسی کاملاً دایره‌ای",
-    bridgeAndFitTip: "فریم نباید روی گونه‌ها بنشیند؛ پد بینی قابل تنظیم برای فاصله بهتر توصیه می‌شود.",
-    materialAndColorTip: "فلزی ظریف (طلایی شامپاینی، نقره‌ای، برنزی) یا استات شفاف و عسلی.",
-    description:
-      "خطوط منحنی کامل و لطیف که زوایای تیز استخوان فک و گونه‌های برجسته را به‌زیبایی نرم می‌کند.",
-    shapeBenefit: {
-      square: "بهترین تضاد بصری برای صورت مربعی؛ قوس نرم عدسی، تیزی زاویه فک را متعادل و چهره را متناسب‌تر می‌کند.",
-      diamond: "برجستگی گونه‌های زاویه‌دار را ملایم کرده و هماهنگی جذابی با پیشانی باریک می‌سازد.",
-      heart: "با لبه‌های نرم و بدون سنگینی بالا، تعادل عالی بین پیشانی پهن و چانه ظریف ایجاد می‌کند.",
-      oval: "برای صورت‌های بیضی بسیار شیک و مدرن است؛ کافی است عرض آن از گونه‌ها کمتر نباشد.",
-    },
-    avoidReason: {
-      round: "انحنای دایره‌ای فریم، گردی صورت را دوچندان نشان می‌دهد و از وضوح خطوط چهره می‌کاهد.",
-    },
-  },
-  {
-    key: "panto",
-    nameFa: "فریم پانتو (گرد بالاتخت)",
-    englishName: "Panto / Crown Panto",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "medium",
-    thicknessLabelFa: "متوسط با پل کلیدی",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "اروپایی و جاودانه",
-    lensWidthMm: "۴۸–۵۱ میلی‌متر",
-    bridgeMm: "۲۰–۲۲ میلی‌متر",
-    templeMm: "۱۴۵ میلی‌متر",
-    bestFor: ["square", "oval", "heart", "diamond"],
-    goodFor: ["oblong"],
-    avoidFor: ["round"],
-    lensSizeGuide: "عرض عدسی ۴۸ تا ۵۱ میلی‌متر · بالای کمی تخت و پایین منحنی",
-    bridgeAndFitTip: "پل کلیدی روی بینی برای بینی‌های با عرض متوسط بسیار راحت است.",
-    materialAndColorTip: "استات عسلی، شامپاینی شفاف، لاک‌پشتی یا سبز زیتونی.",
-    description:
-      "یکی از پرطرفدارترین فرم‌های اپتومتری کلاسیک؛ در بالا اندکی تخت و ساختارمند است و در پایین انحنای نرم و راحتی دارد.",
-    shapeBenefit: {
-      square: "قوس پایینی نرم، زاویه فک مربعی را متعادل کرده و حالتی بسیار شیک می‌سازد.",
-      heart: "تعادل نرمی میان پیشانی پهن و چانه باریک برقرار می‌کند.",
-      diamond: "به‌آسانی روی گونه‌های برجسته می‌نشیند بدون آنکه پهنا اضافه کند.",
-    },
-    avoidReason: {
-      round: "به‌دلیل انحنای زیاد پایین، ممکن است با گردی گونه‌ها تداخل ایجاد کند.",
-    },
-  },
-  {
-    key: "oval_slim",
-    nameFa: "فریم بیضی ظریف",
-    englishName: "Slim Oval",
-    usage: "optical",
-    usageLabelFa: "عمدتاً طبی",
-    frameWeight: "minimal",
-    thicknessLabelFa: "ظریف و سبک",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "مینیمال و نرم",
-    lensWidthMm: "۴۹–۵۲ میلی‌متر",
-    bridgeMm: "۱۷–۱۹ میلی‌متر",
-    templeMm: "۱۴۰ میلی‌متر",
-    bestFor: ["square", "diamond", "heart"],
-    goodFor: ["oval", "triangle"],
-    avoidFor: ["round"],
-    lensSizeGuide: "عرض عدسی ۴۹ تا ۵۲ میلی‌متر · نسبت طول به ارتفاع متعادل",
-    bridgeAndFitTip: "بسیار سبک برای استفاده طولانی‌مدت روزانه؛ دسته‌ها نباید شقیقه را فشار دهند.",
-    materialAndColorTip: "تیتانیوم نازک، استیل مات یا استات روشن و نیمه‌شفاف.",
-    description:
-      "فریمی ملایم، سبک و بی‌ادعا با قوس‌های نرم که بدون شلوغ کردن چهره، زوایای تیز را متعادل می‌کند.",
-    shapeBenefit: {
-      square: "نرمی قوس‌های بیضی، استخوان‌بندی قوی فک و پیشانی مربعی را لطیف‌تر می‌سازد.",
-      diamond: "بدون افزودن عرض به گونه‌ها، خطوط تیز شقیقه و چانه را هماهنگ می‌کند.",
-      heart: "حجم پایینی چهره را سنگین نمی‌کند و با ظرافت چانه هم‌خوانی دارد.",
-    },
-    avoidReason: {
-      round: "به‌دلیل نداشتن گوشه‌های مشخص، تضاد هندسی کافی برای صورت گرد ایجاد نمی‌کند.",
-    },
-  },
-  {
-    key: "cat_eye",
-    nameFa: "فریم گربه‌ای",
-    englishName: "Cat-Eye",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "medium",
-    thicknessLabelFa: "متوسط با گوشه بالارونده",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "ظریف و لیفت‌کننده",
-    lensWidthMm: "۵۰–۵۳ میلی‌متر",
-    bridgeMm: "۱۶–۱۸ میلی‌متر",
-    templeMm: "۱۴۰ میلی‌متر",
-    bestFor: ["diamond", "triangle", "round", "square"],
-    goodFor: ["oval"],
-    avoidFor: ["heart"],
-    lensSizeGuide: "عرض عدسی ۵۰ تا ۵۳ میلی‌متر · گوشه‌های بالایی کشیده به بیرون",
-    bridgeAndFitTip: "قوس بالایی باید دنباله‌رو جهت طبیعی دم ابرو باشد تا حالت لیفت طبیعی ایجاد کند.",
-    materialAndColorTip: "استات لاک‌پشتی، زرشکی عمیق، مشکی براق یا ترکیب فلز و کائوچو.",
-    description:
-      "گوشه‌های بیرونی بالارونده که توجه را به سمت چشم‌ها و بخش بالایی صورت می‌کشاند و حالت لیفت بصری ایجاد می‌کند.",
-    shapeBenefit: {
-      diamond: "زیبایی گونه‌های برجسته را تکمیل کرده و به پیشانی باریک‌تر کشیدگی افقی می‌دهد.",
-      triangle: "عرض بصری بخش بالایی صورت را افزایش داده و خط فک پهن را کاملاً متعادل می‌کند.",
-      round: "گوشه‌های بالارونده و تیز، چهره گرد را کشیده‌تر و خوش‌تراش‌تر جلوه می‌دهد.",
-      square: "خطوط نرم و زاویه مورب آن، خط فک صاف مربعی را لطیف‌تر نشان می‌دهد.",
-    },
-    avoidReason: {
-      heart: "مدل‌های خیلی پهن و تیز در بالا می‌توانند پهنای پیشانی صورت قلبی را بیش از حد افزایش دهند.",
-    },
-  },
-  {
-    key: "butterfly",
-    nameFa: "فریم پروانه‌ای (بترفلای)",
-    englishName: "Butterfly",
-    usage: "sun",
-    usageLabelFa: "عمدتاً آفتابی",
-    frameWeight: "bold",
-    thicknessLabelFa: "متوسط تا بزرگ",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "لوکس و مجلسی",
-    lensWidthMm: "۵۴–۵۷ میلی‌متر",
-    bridgeMm: "۱۶–۱۸ میلی‌متر",
-    templeMm: "۱۴۰ میلی‌متر",
-    bestFor: ["square", "triangle", "diamond", "oval"],
-    goodFor: ["oblong"],
-    avoidFor: ["round", "heart"],
-    lensSizeGuide: "عرض عدسی ۵۴ تا ۵۷ میلی‌متر · گوشه‌های بیرونی باز و کشیده",
-    bridgeAndFitTip: "پشتیبانی کامل روی بینی و فاصله استاندارد از گونه برای جلوگیری از خط افتادن هنگام خنده.",
-    materialAndColorTip: "استات لاک‌پشتی، قهوه‌ای گرادیان، مشکی براق یا ترکیب طلایی.",
-    description:
-      "فریم با عدسی‌های باز شبیه بال پروانه که بخش بالایی صورت و خط چشم‌ها را برجسته کرده و پوشش آفتابی فوق‌العاده‌ای می‌دهد.",
-    shapeBenefit: {
-      square: "انحنای سیال بیرون فریم، گوشه‌های سخت فک را لطیف‌تر نشان می‌دهد.",
-      triangle: "عرض بخش بالایی چهره را افزایش داده و فک را ظریف‌تر جلوه می‌دهد.",
-      diamond: "در امتداد گونه‌ها می‌نشیند و تعادل جذابی با پیشانی باریک می‌سازد.",
-    },
-    avoidReason: {
-      round: "به‌دلیل پهن و منحنی بودن می‌تواند حجم صورت گرد را بیشتر کند.",
-      heart: "بالا بودن عرض بیرونی، پیشانی پهن را برجسته‌تر نشان می‌دهد.",
-    },
-  },
-  {
-    key: "geometric_hex",
-    nameFa: "فریم هندسی و شش‌ضلعی",
-    englishName: "Hexagonal / Geometric",
-    usage: "both",
-    usageLabelFa: "طبی و آفتابی",
-    frameWeight: "minimal",
-    thicknessLabelFa: "فلزی ظریف یا استات باریک",
-    recommendedWidths: ["narrow", "medium"],
-    widthLabelFa: "باریک تا متوسط",
-    styleVibeFa: "مدرن و خاص",
-    lensWidthMm: "۵۰–۵۳ میلی‌متر",
-    bridgeMm: "۱۹–۲۱ میلی‌متر",
-    templeMm: "۱۴۵ میلی‌متر",
-    bestFor: ["round", "oval", "heart"],
-    goodFor: ["oblong", "diamond"],
-    avoidFor: ["square"],
-    lensSizeGuide: "عرض عدسی ۵۰ تا ۵۳ میلی‌متر · اضلاع ظریف شش‌ضلعی یا هشت‌ضلعی",
-    bridgeAndFitTip: "اضلاع ظریف فلزی برای صورت‌های ظریف‌تر و کائوچویی باریک برای صورت‌های پرتر.",
-    materialAndColorTip: "طلایی مات، نقره‌ای، مشکی گرافیتی یا برنزی.",
-    description:
-      "فریم مدرن با اضلاع چندضلعی ظریف که هم لطافت مدل گرد و هم ساختار هندسی مدل زاویه‌دار را هم‌زمان دارد.",
-    shapeBenefit: {
-      round: "اضلاع شکسته و ظریف آن، انحنای صورت گرد را بدون سنگینی بیش‌ازحد متعادل می‌کند.",
-      oval: "شخصیت بصری مدرن و متمایزی به چهره متوازن بیضی می‌دهد.",
-      heart: "مدل‌های ظریف فلزی بدون پهن کردن پیشانی، زیبایی خطوط چهره را برجسته می‌کنند.",
-    },
-    avoidReason: {
-      square: "زوایای متعدد در کنار استخوان‌بندی تیز مربعی ممکن است شلوغی هندسی ایجاد کند.",
-    },
-  },
-  {
-    key: "oversized_square",
-    nameFa: "فریم مربعی بزرگ",
-    englishName: "Oversized Square",
-    usage: "sun",
-    usageLabelFa: "عمدتاً آفتابی",
-    frameWeight: "bold",
-    thicknessLabelFa: "متوسط تا ضخیم",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "مد و تابستانی",
-    lensWidthMm: "۵۴–۵۸ میلی‌متر",
-    bridgeMm: "۱۷–۱۹ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["oblong", "oval", "round"],
-    goodFor: ["triangle"],
-    avoidFor: ["square", "diamond"],
-    lensSizeGuide: "عرض عدسی ۵۴ تا ۵۸ میلی‌متر · ارتفاع عدسی بلند",
-    bridgeAndFitTip: "مطمئن شوید وزن فریم روی پل بینی متعادل است و روی گونه‌ها خط نمی‌اندازد.",
-    materialAndColorTip: "استات ضخیم قهوه‌ای عسلی، مشکی یا شیشه‌های رنگی ملایم.",
-    description:
-      "عدسی‌های با ارتفاع زیاد و عرض کامل که بخش میانی صورت را پوشش داده و تعادل عمودی فوق‌العاده‌ای می‌سازد.",
-    shapeBenefit: {
-      oblong: "بهترین مدل آفتابی برای صورت کشیده؛ ارتفاع زیاد عدسی، طول عمودی چهره را کاملاً متعادل می‌کند.",
-      round: "گوشه‌های مشخص و ساختاریافته، فرم صورت گرد را جمع‌وجورتر و زاویه‌دارتر نشان می‌دهد.",
-      oval: "به‌راحتی روی صورت بیضی می‌نشیند و پوشش آفتابی عالی ایجاد می‌کند.",
-    },
-    avoidReason: {
-      square: "ساختار مربعی و بزرگ آن، پهنا و زاویه فک مربعی را بیش از حد برجسته می‌کند.",
-      diamond: "اندازه بیش از حد بزرگ ممکن است تعادل ظریف پیشانی و چانه لوزی را بپوشاند.",
-    },
-  },
-  {
-    key: "shield_sport",
-    nameFa: "فریم ورزشی یک‌تکه (شیلد)",
-    englishName: "Shield / Sport Wrap",
-    usage: "sun",
-    usageLabelFa: "آفتابی و ورزشی",
-    frameWeight: "bold",
-    thicknessLabelFa: "یک‌تکه و منحنی",
-    recommendedWidths: ["medium", "wide"],
-    widthLabelFa: "متوسط تا پهن",
-    styleVibeFa: "ورزشی و فعال",
-    lensWidthMm: "۱۳۲–۱۴۲ میلی‌متر (یک‌تکه)",
-    bridgeMm: "پد بینی یکپارچه",
-    templeMm: "۱۳۰–۱۴۰ میلی‌متر",
-    bestFor: ["oval", "oblong", "round"],
-    goodFor: ["square", "heart"],
-    avoidFor: ["diamond"],
-    lensSizeGuide: "عدسی سراسری منحنی با پوشش UV400 و دسته‌های ضدلغزش",
-    bridgeAndFitTip: "برای دویدن، دوچرخه‌سواری و رانندگی؛ باید نزدیک به خط ابرو بنشیند تا باد عبور نکند.",
-    materialAndColorTip: "پلی‌کربنات سبک با عدسی پولاریزه دودی، آبی یا آینه‌ای.",
-    description:
-      "عدسی سراسری یک‌تکه با پوشش جانبی بالا که در کنار کاربری ورزشی، استایل تکنیکال و امروزی دارد.",
-    shapeBenefit: {
-      oblong: "عرض سراسری و ارتفاع عدسی، کشیدگی صورت را متعادل می‌کند.",
-      round: "خط صاف بالایی و عرض جانبی آن زاویه مدرن به چهره می‌دهد.",
-      oval: "بسیار محکم و خوش‌فرم روی استخوان‌بندی متوازن بیضی می‌نشیند.",
-    },
-    avoidReason: {
-      diamond: "به‌دلیل پهنای زیاد در اطراف گونه‌ها، تناسب ظریف چانه را بیش از حد کوچک نشان می‌دهد.",
-    },
-  },
-  {
-    key: "rimless",
-    nameFa: "فریم بدون دور / ظریف",
-    englishName: "Rimless",
-    usage: "optical",
-    usageLabelFa: "طبی",
-    frameWeight: "minimal",
-    thicknessLabelFa: "فوق‌العاده ظریف",
-    recommendedWidths: ["narrow", "medium", "wide"],
-    widthLabelFa: "همه عرض‌ها (سفارشی)",
-    styleVibeFa: "مینیمال و نامرئی",
-    lensWidthMm: "۵۰–۵۳ میلی‌متر",
-    bridgeMm: "۱۷–۱۹ میلی‌متر",
-    templeMm: "۱۴۰–۱۴۵ میلی‌متر",
-    bestFor: ["heart", "diamond", "oval"],
-    goodFor: ["square", "oblong"],
-    avoidFor: ["round"],
-    lensSizeGuide: "عرض عدسی ۵۰ تا ۵۳ میلی‌متر · عدسی تراش‌خورده مطابق فرم چهره",
-    bridgeAndFitTip: "سبک‌ترین نوع عینک طبی؛ می‌توان شکل عدسی را بیضی یا مستطیلی ملایم سفارش داد.",
-    materialAndColorTip: "دسته و پل تیتانیومی نقره‌ای، طلایی بسیار ملایم یا دودی.",
-    description:
-      "فریم مینیمال بدون حاشیه دور عدسی که چهره را باز نگه می‌دارد و هیچ سنگینی بصری به پیشانی یا گونه‌ها اضافه نمی‌کند.",
-    shapeBenefit: {
-      heart: "بسیار ایده‌آل برای صورت قلبی؛ چون به پیشانی پهن حجم اضافه نمی‌کند و تمرکز را روی چشم‌ها نگه می‌دارد.",
-      diamond: "زیبایی طبیعی گونه‌های برجسته را بدون ایجاد خطوط اضافی نمایان می‌کند.",
-      oval: "حالتی کاملاً طبیعی، مینیمال و حرفه‌ای ایجاد می‌کند.",
-    },
-    avoidReason: {
-      round: "به‌دلیل نبود حاشیه ساختاری، زاویه و تعریف هندسی به صورت گرد اضافه نمی‌کند.",
-    },
-  },
+const mk = (
+  x: Omit<
+    GlassesStyleCatalogItem,
+    | "frameVibeFa" | "usageCategory" | "usageLabelFa" | "lensSizeGuide" | "bridgeGuide"
+    | "shapeBenefit" | "avoidReason" | "usage" | "frameWeight" | "recommendedWidths"
+    | "styleVibeFa" | "lensWidthMm" | "bridgeMm" | "templeMm" | "widthLabelFa"
+    | "thicknessLabelFa" | "bridgeAndFitTip" | "materialAndColorTip"
+  > &
+    Partial<Pick<GlassesStyleCatalogItem, "frameVibeFa" | "usageCategory" | "usageLabelFa" | "lensSizeGuide" | "bridgeGuide" | "shapeBenefit" | "avoidReason">>
+): GlassesStyleCatalogItem => {
+  const vibe = x.vibeSeenAsFa.replace(/^این مدل باعث میشه\s*/, "").replace(/\s*دیده بشی\.?$/, "");
+  const usage = x.usageCategory ?? "both";
+  const widths: GlassesWidthFilter[] =
+    x.key === "micro_round" || x.key === "slim_rect" || x.key === "oval_slim"
+      ? ["narrow", "medium"]
+      : x.key === "oversized_square" || x.key === "oversized_round" || x.key === "butterfly" || x.key === "shield_sport"
+        ? ["medium", "wide"]
+        : ["narrow", "medium", "wide"];
+  const lensWidthMm =
+    x.key === "micro_round" || x.key === "slim_rect" ? "47–50" :
+    x.key === "oversized_square" || x.key === "oversized_round" || x.key === "butterfly" ? "53–56" : "50–53";
+  return {
+    frameVibeFa: vibe,
+    usageCategory: usage,
+    usageLabelFa: x.usageLabelFa ?? "طبی و آفتابی",
+    lensSizeGuide: `عرض لنز ${lensWidthMm} میلی‌متر (هم‌عرض گونه)`,
+    bridgeGuide: x.bridgeTypeFa ?? "پل ۱۶ تا ۱۸ میلی‌متر",
+    shapeBenefit: {},
+    usage,
+    frameWeight: x.visualWeight === "light" ? "minimal" : x.visualWeight,
+    recommendedWidths: widths,
+    styleVibeFa: vibe,
+    lensWidthMm,
+    bridgeMm: x.key === "panto" ? "18–20" : "16–18",
+    templeMm: "140–145",
+    widthLabelFa: widths.includes("wide") && !widths.includes("narrow") ? "متوسط تا پهن" : widths.includes("narrow") && !widths.includes("wide") ? "باریک تا متوسط" : "همه عرض‌ها",
+    thicknessLabelFa: x.rimThicknessMm,
+    materialAndColorTip: `${x.materialLabelFa} · ضخامت ${x.rimThicknessMm}`,
+    bridgeAndFitTip: x.bridgeTypeFa
+      ? `${x.bridgeTypeFa}؛ لبه بالای فریم هم‌راستای خط ابرو باشد.`
+      : "عرض کل فریم هم‌عرض گونه و لبه بالایی هم‌راستای ابرو باشد.",
+    ...x,
+  };
+};
+
+export const GLASSES_STYLES: GlassesStyleCatalogItem[] = [
+  // ===== کتگوری ۱: زاویه‌دار و مستطیلی (۶ مدل) =====
+  mk({
+    key: "rectangular", nameFa: "فریم مستطیلی کلاسیک", englishName: "Classic Rectangular",
+    categoryId: "g_rectangular", categoryLabelFa: "مستطیلی و مربعی", genderPriority: "unisex",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲ تا ۳.۵ mm",
+    keywords: ["مستطیلی", "چارگوش", "کلاسیک", "Rectangular"], visualWeight: "medium",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["define_jaw_angles"], conflictsWithGoals: ["soften_jaw_angles"],
+    supportsLowBridge: true, bestFor: ["round", "oval"], goodFor: ["heart"], avoidFor: ["square", "oblong"],
+    dontDoFa: "روی صورت مربعی با فک تیز زاویه صورت رو زیادتر می‌کنه.",
+    vibeSeenAsFa: "این مدل باعث میشه منظم، باهوش و حرفه‌ای دیده بشی.",
+    description: "ساختاردهی دقیق و زاویه‌دار به صورت‌های گرد و متعادل.",
+  }),
+  mk({
+    key: "slim_rect", nameFa: "فریم مستطیلی باریک", englishName: "Slim Rectangular",
+    categoryId: "g_rectangular", categoryLabelFa: "مستطیلی و مربعی", genderPriority: "unisex",
+    materialCategory: "metal", materialLabelFa: "فلزی ظریف", rimThicknessMm: "۱ تا ۲ mm",
+    keywords: ["مستطیلی باریک", "ظریف", "Slim Rect"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["define_jaw_angles", "lengthen_upper_third"], conflictsWithGoals: ["break_long_midface"],
+    supportsLowBridge: true, bestFor: ["round", "oval"], goodFor: ["diamond"], avoidFor: ["oblong"],
+    dontDoFa: "روی میانه صورت بلند لنز باریک کشیدگی رو بیشتر می‌کنه.",
+    vibeSeenAsFa: "این مدل باعث میشه تیزبین، مرتب و به‌روز دیده بشی.",
+    description: "عالی برای صورت‌های کوچک و ظریف بدون سنگینی روی بینی.",
+  }),
+  mk({
+    key: "classic_square", nameFa: "فریم مربعی کلاسیک", englishName: "Classic Square",
+    categoryId: "g_rectangular", categoryLabelFa: "مستطیلی و مربعی", genderPriority: "male",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲.۵ تا ۴ mm",
+    keywords: ["مربعی", "چارگوش مردانه", "Classic Square"], visualWeight: "medium",
+    browFit: ["medium", "thick"], solvesGoals: ["define_jaw_angles", "break_long_midface"], conflictsWithGoals: ["soften_jaw_angles"],
+    bestFor: ["round", "oval", "oblong"], goodFor: [], avoidFor: ["square"],
+    dontDoFa: "روی فک خیلی مربعی خطوط تیز دو برابر میشن.",
+    vibeSeenAsFa: "این مدل باعث میشه مطمئن، محکم و خوش‌استایل دیده بشی.",
+    description: "شکستن گردی گونه با ارتفاع متعادل شیشه.",
+  }),
+  mk({
+    key: "oversized_square", nameFa: "فریم مربعی بزرگ", englishName: "Oversized Square",
+    categoryId: "g_rectangular", categoryLabelFa: "مستطیلی و مربعی", genderPriority: "female",
+    usageCategory: "sun", usageLabelFa: "آفتابی و فشن",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی پهن", rimThicknessMm: "۳.۵ تا ۵ mm",
+    keywords: ["فریم بزرگ", "مربعی بزرگ", "اُوِرسایز", "Oversized"], visualWeight: "bold",
+    browFit: ["medium", "thick"], solvesGoals: ["break_long_midface", "shorten_upper_third"], conflictsWithGoals: ["lengthen_upper_third"],
+    avoidSmallEyes: true, avoidHighRx: true, bestFor: ["oblong", "oval", "round"], goodFor: [], avoidFor: ["heart"],
+    dontDoFa: "روی چشم‌های ریز یا شماره طبی بالا (لبه شیشه ضخیم میشه) نخر.",
+    vibeSeenAsFa: "این مدل باعث میشه شیک‌پوش، پرجسارت و خاص دیده بشی.",
+    description: "کوتاه کردن یک‌سوم میانی و صورت‌های کشیده با استایل پرقدرت.",
+  }),
+  mk({
+    key: "half_rim_rect", nameFa: "نیم‌فریم مستطیلی", englishName: "Half-Rim Rectangular",
+    categoryId: "g_rectangular", categoryLabelFa: "مستطیلی و مربعی", genderPriority: "male",
+    usageCategory: "optical", usageLabelFa: "طبی و اداری",
+    materialCategory: "mixed", materialLabelFa: "ترکیب فلز و لبه بالا", rimThicknessMm: "۱.۵ تا ۲.۵ mm",
+    keywords: ["نیم فریم", "اداری", "Half-Rim"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["define_jaw_angles", "lengthen_upper_third"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["oval", "round", "triangle"], goodFor: ["diamond"], avoidFor: ["oblong"],
+    dontDoFa: "با ابروی خیلی پهن بهتره لبه بالایی کمی مشخص‌تر باشه.",
+    vibeSeenAsFa: "این مدل باعث میشه رسمی، آراسته و قابل‌اعتماد دیده بشی.",
+    description: "وزن‌دهی ظریف به خط ابرو و سبک نگه داشتن گونه.",
+  }),
+  mk({
+    key: "shield_sport", nameFa: "شیلد ورزشی یک‌تکه", englishName: "Sport Shield",
+    categoryId: "g_rectangular", categoryLabelFa: "مستطیلی و مربعی", genderPriority: "unisex",
+    usageCategory: "sun", usageLabelFa: "آفتابی ورزشی",
+    materialCategory: "acetate", materialLabelFa: "پلی‌کربنات سبک", rimThicknessMm: "۲ mm",
+    keywords: ["اسپرت", "ورزشی", "شیلد", "Shield"], visualWeight: "bold",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["break_long_midface"], conflictsWithGoals: [],
+    avoidHighRx: true, supportsLowBridge: true, bestFor: ["oval", "round", "oblong"], goodFor: ["square"], avoidFor: [],
+    dontDoFa: "برای استفاده رسمی روزمره انتخاب مناسبی نیست.",
+    vibeSeenAsFa: "این مدل باعث میشه پرانرژی، آماده و سرحال دیده بشی.",
+    description: "خط افقی پیوسته و ضدلغزش برای فعالیت‌های ورزشی.",
+  }),
+
+  // ===== کتگوری ۲: کلاسیک همه‌کاره (۶ مدل) =====
+  mk({
+    key: "wayfarer", nameFa: "فریم ویفرر کلاسیک", englishName: "Classic Wayfarer",
+    categoryId: "g_classic", categoryLabelFa: "کلاسیک و ویفرر", genderPriority: "unisex",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲.۵ تا ۳.۵ mm",
+    keywords: ["ویفرر", "کائوچویی", "کلاسیک", "Wayfarer"], visualWeight: "medium",
+    browFit: ["medium", "thick"], solvesGoals: ["define_jaw_angles", "break_long_midface"], conflictsWithGoals: [],
+    bestFor: ["oval", "round", "oblong"], goodFor: ["heart", "diamond"], avoidFor: [],
+    dontDoFa: "روی چشم‌های ریز و پیشانی کوتاه نسخه ظریف‌تر (`New Wayfarer`) بهتره.",
+    vibeSeenAsFa: "این مدل باعث میشه راحت، بااعتمادبه‌نفس و همیشه‌مد دیده بشی.",
+    description: "خط ابروی صاف و عرض مطمئن؛ هماهنگ با اغلب چهره‌ها.",
+  }),
+  mk({
+    key: "new_wayfarer", nameFa: "ویفرر زاویه‌دار و سبک", englishName: "New Wayfarer",
+    categoryId: "g_classic", categoryLabelFa: "کلاسیک و ویفرر", genderPriority: "unisex",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی نرم", rimThicknessMm: "۲ تا ۳ mm",
+    keywords: ["نیو ویفرر", "ویفرر سبک", "New Wayfarer"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["define_jaw_angles"], conflictsWithGoals: [],
+    bestFor: ["oval", "round", "heart", "diamond"], goodFor: ["square"], avoidFor: [],
+    dontDoFa: "روی چهره خیلی درشت ممکنه کمی کوچیک دیده بشه.",
+    vibeSeenAsFa: "این مدل باعث میشه دوستانه، خوش‌برخورد و مرتب دیده بشی.",
+    description: "نرم‌تر و سبک‌تر از ویفرر اصلی؛ عالی برای صورت‌های کوچک و متوسط.",
+  }),
+  mk({
+    key: "d_frame", nameFa: "فریم D-Frame ضخیم", englishName: "D-Frame",
+    categoryId: "g_classic", categoryLabelFa: "کلاسیک و ویفرر", genderPriority: "male",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی ضخیم", rimThicknessMm: "۳ تا ۴ mm",
+    keywords: ["دی فریم", "کائوچویی ضخیم", "D-Frame"], visualWeight: "bold",
+    browFit: ["medium", "thick"], solvesGoals: ["break_long_midface", "shorten_lower_third"], conflictsWithGoals: ["lengthen_upper_third"],
+    avoidSmallEyes: true, bestFor: ["oval", "oblong", "round"], goodFor: ["triangle"], avoidFor: ["square"],
+    dontDoFa: "با ریش بلند و ضخیم هم‌زمان نپوش تا صورتت شلوغ نشه.",
+    vibeSeenAsFa: "این مدل باعث میشه خوش‌ذوق، جدی و امروزی دیده بشی.",
+    description: "بالای صاف + پایین گرد؛ تعادل عالی برای صورت‌های بیضی و کشیده.",
+  }),
+  mk({
+    key: "wellington", nameFa: "فریم ولینگتون", englishName: "Wellington",
+    categoryId: "g_classic", categoryLabelFa: "کلاسیک و ویفرر", genderPriority: "male",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲.۵ تا ۳.۵ mm",
+    keywords: ["ولینگتون", "عمیق کلاسیک", "Wellington"], visualWeight: "medium",
+    browFit: ["medium", "thick"], solvesGoals: ["break_long_midface", "add_side_width"], conflictsWithGoals: [],
+    bestFor: ["oblong", "oval", "heart"], goodFor: ["square"], avoidFor: [],
+    dontDoFa: "روی بینی کوتاه، ارتفاع زیاد شیشه می‌تونه روی گونه بشینه.",
+    vibeSeenAsFa: "این مدل باعث میشه آرام، باوقار و کلاسیک دیده بشی.",
+    description: "کمی عمیق‌تر در ارتفاع برای شکستن صورت‌های کشیده.",
+  }),
+  mk({
+    key: "horn_rimmed", nameFa: "فریم هورن‌ریمد پهن", englishName: "Horn-Rimmed",
+    categoryId: "g_classic", categoryLabelFa: "کلاسیک و ویفرر", genderPriority: "unisex",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی پهن", rimThicknessMm: "۳.۵ تا ۵ mm",
+    keywords: ["هورن ریمد", "کائوچویی پهن", "Horn-Rimmed"], visualWeight: "bold",
+    browFit: ["thick", "medium"], solvesGoals: ["break_long_midface", "shorten_lower_third"], conflictsWithGoals: ["lengthen_upper_third"],
+    avoidSmallEyes: true, bestFor: ["oval", "oblong", "diamond"], goodFor: ["round"], avoidFor: [],
+    dontDoFa: "اگه ریش پر یا چتری پر صاف داری، فریم سبک‌تر بردار.",
+    vibeSeenAsFa: "این مدل باعث میشه کاریزماتیک، بافکر و خاص دیده بشی.",
+    description: "تمرکز قوی نگاه در مرکز صورت، فوق‌العاده کنار ابروی پرپشت.",
+  }),
+  mk({
+    key: "panto", nameFa: "فریم پانتو کی‌هول", englishName: "Panto Keyhole",
+    categoryId: "g_classic", categoryLabelFa: "کلاسیک و ویفرر", genderPriority: "unisex",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲ تا ۳ mm",
+    keywords: ["پانتو", "کی‌هول", "پل کلیدی", "Panto", "Keyhole"], visualWeight: "medium",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["soften_jaw_angles", "break_long_midface", "lengthen_upper_third"], conflictsWithGoals: [],
+    bridgeTypeFa: "کی‌هول (Keyhole)", supportsLowBridge: true,
+    bestFor: ["oval", "square", "oblong", "heart", "diamond"], goodFor: ["round"], avoidFor: [],
+    dontDoFa: "دقت کن پل کی‌هول قشنگ روی تیغه بینی بشینه تا فشار نیاره.",
+    vibeSeenAsFa: "این مدل باعث میشه خوش‌سلیقه، صمیمی و باسواد دیده بشی.",
+    description: "پل کی‌هول بینی بلندتر را متعادل‌تر نشان می‌دهد و تقریباً با همه ریش‌ها هماهنگ است.",
+  }),
+
+  // ===== کتگوری ۳: نیم‌فریم و ابرویی (۴ مدل) =====
+  mk({
+    key: "browline", nameFa: "کلاب‌مستر کلاسیک (ابرویی)", englishName: "Clubmaster / Browline",
+    categoryId: "g_browline", categoryLabelFa: "کلاب‌مستر و ابرویی", genderPriority: "unisex",
+    materialCategory: "mixed", materialLabelFa: "ترکیب ابرو کائوچویی و فلز", rimThicknessMm: "۳ تا ۴ mm بالا",
+    keywords: ["کلاب‌مستر", "ابرویی", "Browline", "Clubmaster"], visualWeight: "bold",
+    browFit: ["medium", "thick"], solvesGoals: ["shorten_lower_third", "add_side_width", "lengthen_upper_third"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["triangle", "diamond", "oval", "square"], goodFor: ["round"], avoidFor: ["heart"],
+    dontDoFa: "اگه پیشانیت خیلی کوتاهه و ابروت پهنه، نسخه فلزی ظریف‌تر بردار.",
+    vibeSeenAsFa: "این مدل باعث میشه بافکر، رسمی و قابل‌اعتماد دیده بشی.",
+    description: "پهن کردن بصری بالای صورت؛ عالی برای صورت‌های مثلثی و الماسی.",
+  }),
+  mk({
+    key: "club_round", nameFa: "فریم کلاب‌راند", englishName: "Clubround",
+    categoryId: "g_browline", categoryLabelFa: "کلاب‌مستر و ابرویی", genderPriority: "unisex",
+    materialCategory: "mixed", materialLabelFa: "ترکیب متوسط فلز و کائوچو", rimThicknessMm: "۲.۵ تا ۳.۵ mm بالا",
+    keywords: ["کلاب‌راند", "ابرویی گرد", "Clubround"], visualWeight: "medium",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["soften_jaw_angles", "shorten_lower_third"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["square", "oval", "triangle", "diamond"], goodFor: ["oblong"], avoidFor: [],
+    dontDoFa: "از رنگ خیلی متضاد با ابرو پرهیز کن.",
+    vibeSeenAsFa: "این مدل باعث میشه گرم، خوش‌برخورد و فرهیخته دیده بشی.",
+    description: "خط ابروی قوی + پایین گرد برای نرم کردن فک مربعی.",
+  }),
+  mk({
+    key: "semi_rimless_metal", nameFa: "نیم‌فریم فلزی بالا", englishName: "Semi-Rimless Metal",
+    categoryId: "g_browline", categoryLabelFa: "کلاب‌مستر و ابرویی", genderPriority: "male",
+    usageCategory: "optical", usageLabelFa: "طبی رسمی",
+    materialCategory: "metal", materialLabelFa: "فلزی سبک", rimThicknessMm: "۱.۲ تا ۲ mm",
+    keywords: ["نیم فریم فلزی", "مدیریتی", "Semi-Rimless"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["lengthen_upper_third", "shorten_lower_third"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["oval", "triangle", "round"], goodFor: ["square"], avoidFor: [],
+    dontDoFa: "برای شماره منفی خیلی بالا لبه شیشه از پایین دیده میشه.",
+    vibeSeenAsFa: "این مدل باعث میشه دقیق، آرام و مدیریتی دیده بشی.",
+    description: "بسیار سبک و رسمی با تمرکز ملایم در بالای چشم.",
+  }),
+  mk({
+    key: "double_bridge_browline", nameFa: "ابرویی دوپل", englishName: "Double-Bridge Browline",
+    categoryId: "g_browline", categoryLabelFa: "کلاب‌مستر و ابرویی", genderPriority: "male",
+    materialCategory: "mixed", materialLabelFa: "ترکیب دوپل فلزی", rimThicknessMm: "۲.۵ تا ۳.۵ mm",
+    keywords: ["ابرویی دوپل", "دوپل", "Double Bridge"], visualWeight: "bold",
+    browFit: ["medium", "thick"], solvesGoals: ["break_long_midface", "add_side_width"], conflictsWithGoals: ["lengthen_upper_third"],
+    supportsLowBridge: true, bestFor: ["oblong", "triangle", "oval"], goodFor: ["diamond"], avoidFor: [],
+    dontDoFa: "روی پیشانی کوتاه دوپل فضا رو شلوغ‌تر می‌کنه.",
+    vibeSeenAsFa: "این مدل باعث میشه خاص، باسلیقه و مطمئن دیده بشی.",
+    description: "هم بالا را پهن و هم کشیدگی وسط صورت را می‌شکند.",
+  }),
+
+  // ===== کتگوری ۴: گرد و بیضی (۵ مدل) =====
+  mk({
+    key: "round_classic", nameFa: "فریم گرد کلاسیک", englishName: "Classic Round",
+    categoryId: "g_round", categoryLabelFa: "گرد و بیضی", genderPriority: "unisex",
+    materialCategory: "metal", materialLabelFa: "فلزی یا کائوچویی ظریف", rimThicknessMm: "۱.۵ تا ۲.۵ mm",
+    keywords: ["گرد", "لنون", "سیم‌فلزی", "Round"], visualWeight: "light",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["soften_jaw_angles", "break_long_midface"], conflictsWithGoals: ["define_jaw_angles"],
+    supportsLowBridge: true, bestFor: ["square", "oblong", "diamond", "heart"], goodFor: ["oval"], avoidFor: ["round"],
+    dontDoFa: "روی صورت گرد این فریم گردی گونه رو بیشتر نشون میده.",
+    vibeSeenAsFa: "این مدل باعث میشه صمیمی، خلاق و راحت دیده بشی.",
+    description: "بهترین انتخاب برای نرم کردن زوایای تیز فک مربعی.",
+  }),
+  mk({
+    key: "oversized_round", nameFa: "فریم گرد بزرگ", englishName: "Oversized Round",
+    categoryId: "g_round", categoryLabelFa: "گرد و بیضی", genderPriority: "female",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی نرم یا فلز ظریف", rimThicknessMm: "۲ تا ۳.۵ mm",
+    keywords: ["گرد بزرگ", "فشن گرد", "Oversized Round"], visualWeight: "medium",
+    browFit: ["medium", "thick"], solvesGoals: ["break_long_midface", "soften_jaw_angles"], conflictsWithGoals: ["define_jaw_angles"],
+    avoidSmallEyes: true, avoidHighRx: true, bestFor: ["oblong", "square", "oval"], goodFor: [], avoidFor: ["round"],
+    dontDoFa: "روی صورت گرد یا شماره عینک بالا نخر.",
+    vibeSeenAsFa: "این مدل باعث میشه هنری، آزاد و خوش‌انرژی دیده بشی.",
+    description: "پرکردن ارتفاع صورت کشیده با خطوط کاملاً نرم.",
+  }),
+  mk({
+    key: "micro_round", nameFa: "فریم گرد ظریف (میکرو)", englishName: "Micro Round",
+    categoryId: "g_round", categoryLabelFa: "گرد و بیضی", genderPriority: "unisex",
+    materialCategory: "metal", materialLabelFa: "فلزی خیلی ظریف", rimThicknessMm: "۱ تا ۱.۸ mm",
+    keywords: ["گرد ریز", "ظریف", "میکرو", "Micro Round"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["soften_jaw_angles"], conflictsWithGoals: ["break_long_midface"],
+    avoidLargeEyes: true, supportsLowBridge: true, bestFor: ["oval", "square"], goodFor: ["heart"], avoidFor: ["oblong", "round"],
+    dontDoFa: "روی چشم‌های درشت یا چهره پهن کوچیک و تنگ دیده میشه.",
+    vibeSeenAsFa: "این مدل باعث میشه متین، دقیق و متفاوت دیده بشی.",
+    description: "عالی برای صورت‌های کوچک و ظریف با استخوان‌بندی نرم.",
+  }),
+  mk({
+    key: "oval_slim", nameFa: "فریم بیضی باریک فلزی", englishName: "Slim Metal Oval",
+    categoryId: "g_round", categoryLabelFa: "گرد و بیضی", genderPriority: "female",
+    materialCategory: "metal", materialLabelFa: "فلزی ظریف", rimThicknessMm: "۱ تا ۱.۸ mm",
+    keywords: ["بیضی", "بیضی فلزی", "Oval Slim"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["soften_jaw_angles", "lengthen_upper_third"], conflictsWithGoals: ["define_jaw_angles"],
+    supportsLowBridge: true, bestFor: ["square", "diamond", "heart"], goodFor: ["oval"], avoidFor: ["round"],
+    dontDoFa: "روی صورت گرد تعادل زاویه‌دار نمی‌سازه.",
+    vibeSeenAsFa: "این مدل باعث میشه آرام، ظریف و شیک دیده بشی.",
+    description: "بدون شلوغی و سبک؛ نرم‌کننده بسیار لطیف تیزی فک و گونه.",
+  }),
+  mk({
+    key: "oval_acetate", nameFa: "بیضی کلاسیک کائوچویی", englishName: "Classic Acetate Oval",
+    categoryId: "g_round", categoryLabelFa: "گرد و بیضی", genderPriority: "unisex",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲ تا ۳ mm",
+    keywords: ["بیضی کائوچویی", "بیضی کلاسیک"], visualWeight: "medium",
+    browFit: ["medium", "thick"], solvesGoals: ["soften_jaw_angles", "add_side_width"], conflictsWithGoals: ["define_jaw_angles"],
+    bestFor: ["square", "oblong", "diamond"], goodFor: ["oval"], avoidFor: ["round"],
+    dontDoFa: "روی چشم‌های خیلی ریز رنگ خیلی تیره نزن.",
+    vibeSeenAsFa: "این مدل باعث میشه مهربان، باوقار و مرتب دیده بشی.",
+    description: "تعادل دلنشین بین ساختار استیت و انحنای نرم.",
+  }),
+
+  // ===== کتگوری ۵: بالاکشیده، هندسی و بدون دور (۵ مدل) =====
+  mk({
+    key: "cat_eye", nameFa: "فریم گربه‌ای کلاسیک", englishName: "Classic Cat-Eye",
+    categoryId: "g_cateye_rimless", categoryLabelFa: "گربه‌ای و گریف", genderPriority: "female",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط", rimThicknessMm: "۲.۵ تا ۴ mm",
+    keywords: ["گربه‌ای", "کت آی", "Cat-Eye"], visualWeight: "bold",
+    browFit: ["medium", "thick"], solvesGoals: ["add_side_width", "shorten_lower_third", "define_jaw_angles"], conflictsWithGoals: [],
+    bestFor: ["diamond", "triangle", "round", "oval"], goodFor: ["square"], avoidFor: ["heart"],
+    dontDoFa: "اگر هم‌زمان چتری پر صاف داری، گربه‌ای ملایم‌تر یا فلزی بردار.",
+    vibeSeenAsFa: "این مدل باعث میشه پرانرژی، شیک‌پوش و بااعتمادبه‌نفس دیده بشی.",
+    description: "لیفت چشم‌ها به سمت بالا و شکستن پهنای گونه یا فک.",
+  }),
+  mk({
+    key: "soft_cat_eye", nameFa: "گربه‌ای ملایم (روزمره)", englishName: "Soft Cat-Eye",
+    categoryId: "g_cateye_rimless", categoryLabelFa: "گربه‌ای و گریف", genderPriority: "female",
+    materialCategory: "mixed", materialLabelFa: "فلز یا استیت سبک", rimThicknessMm: "۱.۸ تا ۲.۸ mm",
+    keywords: ["گربه‌ای ملایم", "اداری زنانه", "Soft Cat-Eye"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["shorten_lower_third", "add_side_width"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["oval", "round", "diamond", "triangle"], goodFor: ["square", "heart"], avoidFor: [],
+    dontDoFa: "زاویه گوشه بالایی رو خیلی بیرون‌تر از شقیقه نبر.",
+    vibeSeenAsFa: "این مدل باعث میشه آراسته، خوش‌سلیقه و مصمم دیده بشی.",
+    description: "انتخاب بسیار شیک و کاربردی برای محیط کار و استفاده روزمره.",
+  }),
+  mk({
+    key: "butterfly", nameFa: "فریم پروانه‌ای", englishName: "Butterfly Frame",
+    categoryId: "g_cateye_rimless", categoryLabelFa: "گربه‌ای و گریف", genderPriority: "female",
+    usageCategory: "sun", usageLabelFa: "آفتابی و طبی بزرگ",
+    materialCategory: "acetate", materialLabelFa: "کائوچویی متوسط تا پهن", rimThicknessMm: "۲.۵ تا ۴ mm",
+    keywords: ["پروانه‌ای", "بترفلای", "Butterfly"], visualWeight: "bold",
+    browFit: ["medium", "thick"], solvesGoals: ["break_long_midface", "add_side_width", "shorten_lower_third"], conflictsWithGoals: [],
+    avoidSmallEyes: true, avoidHighRx: true, bestFor: ["oblong", "triangle", "diamond", "oval"], goodFor: ["square"], avoidFor: [],
+    dontDoFa: "روی صورت‌های خیلی کوچک و ظریف سنگین دیده میشه.",
+    vibeSeenAsFa: "این مدل باعث میشه درخشان، باپرستیژ و بااعتمادبه‌نفس دیده بشی.",
+    description: "پرکردن بالا و شکستن کشیدگی صورت‌های بلند.",
+  }),
+  mk({
+    key: "geometric_hex", nameFa: "هندسی / شش‌ضلعی", englishName: "Geometric Hexagonal",
+    categoryId: "g_cateye_rimless", categoryLabelFa: "گربه‌ای و گریف", genderPriority: "unisex",
+    materialCategory: "metal", materialLabelFa: "فلزی ظریف", rimThicknessMm: "۱.۲ تا ۲ mm",
+    keywords: ["شش‌ضلعی", "هشت‌ضلعی", "هندسی", "Geometric"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["define_jaw_angles", "soften_jaw_angles"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["oval", "round", "heart"], goodFor: ["diamond", "square"], avoidFor: [],
+    dontDoFa: "روی ابروی خیلی پهن فریم رنگ‌دار یا ضخیم‌تر بهتر دیده میشه.",
+    vibeSeenAsFa: "این مدل باعث میشه به‌روز، خلاق و دقیق دیده بشی.",
+    description: "ساختار ظریف‌تر از مستطیل خشک؛ بسیار سبک و امروزی.",
+  }),
+  mk({
+    key: "rimless", nameFa: "بدون دور / گریف", englishName: "Rimless",
+    categoryId: "g_cateye_rimless", categoryLabelFa: "گربه‌ای و گریف", genderPriority: "unisex",
+    usageCategory: "optical", usageLabelFa: "طبی بسیار سبک",
+    materialCategory: "rimless", materialLabelFa: "بدون فریم (فقط دسته)", rimThicknessMm: "۰ تا ۱ mm",
+    keywords: ["بدون فریم", "گریف", "نامرئی", "Rimless"], visualWeight: "light",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["lengthen_upper_third"], conflictsWithGoals: ["break_long_midface"],
+    avoidHighRx: true, supportsLowBridge: true, bestFor: ["oval", "heart", "diamond", "square"], goodFor: ["round"], avoidFor: ["oblong"],
+    dontDoFa: "برای شماره عینک بالا مناسب نیست چون ضخامت شیشه کامل مشخص میشه.",
+    vibeSeenAsFa: "این مدل باعث میشه آرام، حرفه‌ای و بی‌تکلف دیده بشی.",
+    description: "کمترین شلوغی؛ عالی برای پیشانی و میانه کوتاه و کنار ریش پر.",
+  }),
+
+  // ===== کتگوری ۶: خلبانی و دوپل (۳ مدل) =====
+  mk({
+    key: "aviator", nameFa: "خلبانی اشکی (Aviator)", englishName: "Classic Aviator",
+    categoryId: "g_aviator", categoryLabelFa: "خلبانی و دوپل", genderPriority: "unisex",
+    usageCategory: "sun", usageLabelFa: "آفتابی و طبی",
+    materialCategory: "metal", materialLabelFa: "فلزی ظریف دوپل", rimThicknessMm: "۱.۲ تا ۲ mm",
+    keywords: ["خلبانی", "اشکی", "دوپل", "Aviator"], visualWeight: "medium",
+    browFit: ["thin", "medium", "thick"], solvesGoals: ["shorten_upper_third", "soften_jaw_angles", "break_long_midface"], conflictsWithGoals: ["lengthen_lower_third"],
+    avoidHighRx: true, supportsLowBridge: true, bestFor: ["square", "heart", "oval", "oblong"], goodFor: ["diamond"], avoidFor: ["round"],
+    dontDoFa: "روی صورت گرد یا چانه خیلی کوچک افتادگی پایین لنز تعادل رو کم می‌کنه.",
+    vibeSeenAsFa: "این مدل باعث میشه آزاد، بااعتمادبه‌نفس و جذاب دیده بشی.",
+    description: "افتادگی نرم پایین لنز برای تعادل پیشانی بلند یا فک قوی.",
+  }),
+  mk({
+    key: "navigator", nameFa: "ناویگیتور (خلبانی مربعی)", englishName: "Navigator",
+    categoryId: "g_aviator", categoryLabelFa: "خلبانی و دوپل", genderPriority: "male",
+    materialCategory: "metal", materialLabelFa: "فلزی یا استیت دوپل", rimThicknessMm: "۱.۵ تا ۲.۵ mm",
+    keywords: ["ناویگیتور", "خلبانی مربعی", "Navigator"], visualWeight: "medium",
+    browFit: ["medium", "thick"], solvesGoals: ["define_jaw_angles", "break_long_midface"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["round", "oval", "oblong"], goodFor: ["heart"], avoidFor: ["square"],
+    dontDoFa: "روی فک خیلی مربعی خطوط صاف تکراری میشن.",
+    vibeSeenAsFa: "این مدل باعث میشه مقتدر، خوش‌تیپ و شهری دیده بشی.",
+    description: "ترکیب خط دوپل + زاویه ملایم برای صورت‌های گرد و کشیده.",
+  }),
+  mk({
+    key: "caravan", nameFa: "کاراوان (خلبانی مستطیلی)", englishName: "Caravan",
+    categoryId: "g_aviator", categoryLabelFa: "خلبانی و دوپل", genderPriority: "male",
+    materialCategory: "metal", materialLabelFa: "فلزی باریک دوپل", rimThicknessMm: "۱.۲ تا ۲ mm",
+    keywords: ["کاراوان", "خلبانی مستطیلی", "Caravan"], visualWeight: "light",
+    browFit: ["thin", "medium"], solvesGoals: ["break_long_midface", "define_jaw_angles"], conflictsWithGoals: [],
+    supportsLowBridge: true, bestFor: ["oval", "round", "oblong"], goodFor: ["diamond"], avoidFor: [],
+    dontDoFa: "روی چهره خیلی پهن ممکنه جمع به نظر بیاد.",
+    vibeSeenAsFa: "این مدل باعث میشه ساده، دقیق و کلاسیک دیده بشی.",
+    description: "ارتفاع متعادل روی صورت‌های کشیده و کوچک با ظاهری کلاسیک.",
+  }),
 ];
 
-export function getFrameMatchScore(item: GlassesFrameCatalogItem, shape: FaceShapeId): number {
+export const WOMEN_ACCENT_GUIDE: Record<
+  FaceShapeId,
+  { browFa: string; earringsFa: string; necklineFa: string; tipFa: string }
+> = {
+  round: { browFa: "قوس کمی بلند و زاویه‌دار", earringsFa: "آویزی بلند، اشکی یا خطی", necklineFa: "یقه V (هفتی) + گردنبند آویزدار", tipFa: "این ترکیب صورتت رو کشیده‌تر و خوش‌فرم‌تر نشون میده." },
+  square: { browFa: "قوس نرم و طبیعی", earringsFa: "حلقه‌ای گرد یا اشکی نرم", necklineFa: "یقه گرد باز، قایقی یا دراپه", tipFa: "انحناهای نرم تیزی خط فک رو متعادل و لطیف می‌کنن." },
+  oblong: { browFa: "ابروی تقریباً صاف و کمی پر", earringsFa: "میخی یا حلقه‌ای کوچک تا متوسط", necklineFa: "یقه قایقی، اسکی یا چوکر", tipFa: "خطوط افقی طول عمودی صورتت رو می‌شکنن." },
+  heart: { browFa: "قوس ملایم بدون دم خیلی دراز", earringsFa: "اشکی یا لوستری با پایین پهن‌تر", necklineFa: "یقه V ملایم یا گرد باز", tipFa: "حجم پایین گوشواره چانه و پیشانی رو متوازن می‌کنه." },
+  diamond: { browFa: "قوس نرم با منحنی طبیعی", earringsFa: "میخی یا حلقه‌های کوچک", necklineFa: "یقه قلبی یا دکلته ملایم", tipFa: "توجه رو به چشم‌ها و شانه می‌بره بدون پهن کردن گونه." },
+  triangle: { browFa: "دم ابرو کمی کشیده‌تر برای عرض بالا", earringsFa: "میخی نگینی یا بالاکشیده کوچک", necklineFa: "یقه قایقی یا آف‌شولدر", tipFa: "عرض بالای صورت و شانه رو با فک هم‌تراز می‌کنه." },
+  oval: { browFa: "قوس کلاسیک طبیعی", earringsFa: "تقریباً همه‌مدل بسته به موقعیت", necklineFa: "یقه باز کلاسیک یا گرد", tipFa: "تقارن طبیعیت دستت رو برای انتخاب باز می‌ذاره." },
+};
+
+export function getFrameMatchScore(item: GlassesStyleCatalogItem, shape: FaceShapeId): number {
   if (item.bestFor.includes(shape)) {
     const idx = item.bestFor.indexOf(shape);
     return Math.max(88, 96 - idx * 2);
@@ -617,17 +495,26 @@ export function getFrameMatchScore(item: GlassesFrameCatalogItem, shape: FaceSha
   return 68;
 }
 
-export function getFramesForFaceShape(shape: FaceShapeId): {
-  recommended: GlassesFrameCatalogItem[];
-  avoid: GlassesFrameCatalogItem[];
+export function getFramesForFaceShape(
+  shape: FaceShapeId,
+  preference: "male" | "female" | "neutral" = "neutral"
+): {
+  recommended: GlassesStyleCatalogItem[];
+  avoid: GlassesStyleCatalogItem[];
 } {
-  const best = GLASSES_FRAMES.filter((f) => f.bestFor.includes(shape));
-  const good = GLASSES_FRAMES.filter(
-    (f) => !f.bestFor.includes(shape) && f.goodFor.includes(shape)
-  );
-  const avoid = GLASSES_FRAMES.filter((f) => f.avoidFor.includes(shape));
+  const prefRank = (f: GlassesStyleCatalogItem) => {
+    if (preference === "female") return f.genderPriority === "female" ? 0 : f.genderPriority === "unisex" ? 1 : 2;
+    if (preference === "male") return f.genderPriority === "male" ? 0 : f.genderPriority === "unisex" ? 1 : 2;
+    return 0;
+  };
+  const best = GLASSES_STYLES.filter((f) => f.bestFor.includes(shape)).sort((a, b) => prefRank(a) - prefRank(b));
+  const good = GLASSES_STYLES.filter((f) => !f.bestFor.includes(shape) && f.goodFor.includes(shape)).sort((a, b) => prefRank(a) - prefRank(b));
+  const avoid = GLASSES_STYLES.filter((f) => f.avoidFor.includes(shape));
   return {
     recommended: [...best, ...good],
     avoid,
   };
 }
+
+export type GlassesFrameCatalogItem = GlassesStyleCatalogItem;
+export const GLASSES_FRAMES = GLASSES_STYLES;

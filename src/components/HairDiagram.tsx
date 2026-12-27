@@ -18,33 +18,64 @@ export function HairDiagram({
   const renderHair = () => {
     switch (styleKey) {
       case "textured_crop":
+      case "french_crop":
+      case "edgar_crop":
         return (
           <g>
             <path d="M 27 64 C 24 38, 36 22, 60 22 C 84 22, 96 38, 93 64 L 89 56 C 85 48, 72 47, 60 49 C 48 47, 35 48, 31 56 Z" fill={fill} fillOpacity="0.9" />
-            <path d="M 38 44 L 46 53 M 52 40 L 58 51 M 66 40 L 63 51 M 79 43 L 73 53" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.5" strokeLinecap="round" />
+            {styleKey === "edgar_crop" ? (
+              <path d="M 33 49 L 87 49" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="1.5" strokeLinecap="round" />
+            ) : styleKey === "french_crop" ? (
+              <path d="M 34 50 Q 60 47 86 50" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+            ) : (
+              <path d="M 38 44 L 46 53 M 52 40 L 58 51 M 66 40 L 63 51 M 79 43 L 73 53" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.5" strokeLinecap="round" />
+            )}
             <path d="M 27 64 L 29 77 L 25 80 Z M 93 64 L 91 77 L 95 80 Z" fill={softFill} />
           </g>
         );
 
       case "buzz_fade":
+      case "crew_cut":
+      case "high_and_tight":
+      case "skin_fade_short":
         return (
           <g>
-            <path d="M 26 60 C 26 36, 39 24, 60 24 C 81 24, 94 36, 94 60 C 90 48, 79 42, 60 42 C 41 42, 30 48, 26 60 Z" fill={softFill} stroke={fill} strokeWidth="1" strokeDasharray="2 2" />
+            <path
+              d="M 26 60 C 26 36, 39 24, 60 24 C 81 24, 94 36, 94 60 C 90 48, 79 42, 60 42 C 41 42, 30 48, 26 60 Z"
+              fill={styleKey === "buzz_fade" ? softFill : fill}
+              fillOpacity={styleKey === "buzz_fade" ? 1 : styleKey === "high_and_tight" ? 0.85 : 0.72}
+              stroke={fill}
+              strokeWidth="1"
+              strokeDasharray={styleKey === "buzz_fade" ? "2 2" : undefined}
+            />
+            {styleKey !== "buzz_fade" && (
+              <path d="M 39 36 Q 60 29 81 36" stroke="#FFFFFF" strokeOpacity="0.32" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+            )}
           </g>
         );
 
       case "side_part":
+      case "ivy_league":
         return (
           <g>
             <path d="M 25 68 C 21 38, 36 20, 62 20 C 86 20, 99 38, 95 68 L 91 56 C 86 44, 72 39, 44 43 L 34 52 L 29 66 Z" fill={fill} fillOpacity="0.9" />
-            <path d="M 41 25 L 44 43" stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1.8" strokeLinecap="round" />
+            <path d="M 41 25 L 44 43" stroke="#FFFFFF" strokeOpacity={styleKey === "ivy_league" ? "0.45" : "0.8"} strokeWidth="1.8" strokeLinecap="round" />
           </g>
         );
 
       case "quiff":
+      case "faux_hawk":
         return (
           <g>
-            <path d="M 27 66 C 22 40, 32 14, 58 12 C 81 10, 95 28, 93 66 L 89 53 C 83 40, 66 35, 45 41 L 31 53 Z" fill={fill} fillOpacity="0.92" />
+            <path
+              d={
+                styleKey === "faux_hawk"
+                  ? "M 30 64 C 28 42, 42 10, 60 9 C 78 10, 92 42, 90 64 L 87 52 C 81 38, 69 36, 60 38 C 51 36, 39 38, 33 52 Z"
+                  : "M 27 66 C 22 40, 32 14, 58 12 C 81 10, 95 28, 93 66 L 89 53 C 83 40, 66 35, 45 41 L 31 53 Z"
+              }
+              fill={fill}
+              fillOpacity="0.92"
+            />
             <path d="M 44 26 Q 58 18 76 26" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="1.6" strokeLinecap="round" fill="none" />
           </g>
         );
@@ -66,10 +97,19 @@ export function HairDiagram({
         );
 
       case "curtains_middle":
+      case "two_block":
         return (
           <g>
-            <path d="M 22 86 C 18 48, 30 18, 60 18 C 90 18, 102 48, 98 86 L 90 78 C 88 54, 77 41, 60 34 C 43 41, 32 54, 30 78 Z" fill={fill} fillOpacity="0.9" />
-            <path d="M 60 19 L 60 35" stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1.6" strokeLinecap="round" />
+            <path
+              d={
+                styleKey === "two_block"
+                  ? "M 24 72 C 20 42, 31 18, 60 18 C 89 18, 100 42, 96 72 L 90 60 C 86 47, 74 41, 60 38 C 46 41, 34 47, 30 60 Z"
+                  : "M 22 86 C 18 48, 30 18, 60 18 C 90 18, 102 48, 98 86 L 90 78 C 88 54, 77 41, 60 34 C 43 41, 32 54, 30 78 Z"
+              }
+              fill={fill}
+              fillOpacity="0.9"
+            />
+            <path d="M 60 19 L 60 36" stroke="#FFFFFF" strokeOpacity="0.72" strokeWidth="1.5" strokeLinecap="round" />
           </g>
         );
 
@@ -88,20 +128,38 @@ export function HairDiagram({
         );
 
       case "curly_taper":
+      case "curly_fringe":
+      case "afro_taper":
         return (
           <g>
-            <circle cx="40" cy="30" r="10" fill={fill} />
-            <circle cx="54" cy="22" r="12" fill={fill} />
-            <circle cx="69" cy="23" r="11" fill={fill} />
-            <circle cx="81" cy="32" r="10" fill={fill} />
-            <circle cx="32" cy="43" r="8" fill={fill} />
-            <circle cx="88" cy="44" r="8" fill={fill} />
-            <circle cx="60" cy="35" r="10" fill={fill} />
+            {styleKey === "afro_taper" ? (
+              <path d="M 24 58 C 20 26, 36 10, 60 10 C 84 10, 100 26, 96 58 C 90 43, 78 38, 60 38 C 42 38, 30 43, 24 58 Z" fill={fill} fillOpacity="0.94" />
+            ) : (
+              <>
+                <circle cx="40" cy="30" r="10" fill={fill} />
+                <circle cx="54" cy="22" r="12" fill={fill} />
+                <circle cx="69" cy="23" r="11" fill={fill} />
+                <circle cx="81" cy="32" r="10" fill={fill} />
+                <circle cx="32" cy="43" r="8" fill={fill} />
+                <circle cx="88" cy="44" r="8" fill={fill} />
+                <circle cx="60" cy={styleKey === "curly_fringe" ? "44" : "35"} r="10" fill={fill} />
+                {styleKey === "curly_fringe" && (
+                  <>
+                    <circle cx="46" cy="47" r="7.5" fill={fill} />
+                    <circle cx="74" cy="47" r="7.5" fill={fill} />
+                  </>
+                )}
+              </>
+            )}
             <path d="M 25 60 L 29 74 L 25 76 Z M 95 60 L 91 74 L 95 76 Z" fill={softFill} />
           </g>
         );
 
       case "pixie_textured":
+      case "bixie":
+      case "child_classic_short":
+      case "child_soft_taper":
+      case "child_light_bangs":
         return (
           <g>
             <path d="M 23 76 C 18 44, 30 18, 60 18 C 88 18, 102 42, 96 76 L 91 66 C 88 52, 74 44, 52 50 L 34 62 L 28 74 Z" fill={fill} fillOpacity="0.9" />
@@ -110,13 +168,25 @@ export function HairDiagram({
         );
 
       case "classic_bob":
+      case "french_bob":
+      case "a_line_bob":
+      case "child_comfy_bob":
         return (
           <g>
-            <path d="M 18 128 C 12 88, 14 40, 32 23 C 42 15, 51 15, 60 15 C 69 15, 78 15, 88 23 C 106 40, 108 88, 102 128 L 86 126 C 90 100, 92 58, 82 40 L 60 35 L 38 40 C 28 58, 30 100, 34 126 Z" fill={fill} fillOpacity="0.9" />
+            <path
+              d={
+                styleKey === "a_line_bob"
+                  ? "M 18 136 C 12 88, 14 40, 32 23 C 42 15, 51 15, 60 15 C 69 15, 78 15, 88 23 C 106 40, 108 88, 102 124 L 86 120 C 90 96, 92 58, 82 40 L 60 35 L 38 40 C 28 58, 30 104, 34 132 Z"
+                  : "M 18 128 C 12 88, 14 40, 32 23 C 42 15, 51 15, 60 15 C 69 15, 78 15, 88 23 C 106 40, 108 88, 102 128 L 86 126 C 90 100, 92 58, 82 40 L 60 35 L 38 40 C 28 58, 30 100, 34 126 Z"
+              }
+              fill={fill}
+              fillOpacity="0.9"
+            />
           </g>
         );
 
       case "lob_layered":
+      case "butterfly_mid":
         return (
           <g>
             <path d="M 16 146 C 9 102, 12 42, 32 23 C 42 14, 51 14, 60 14 C 69 14, 78 14, 88 23 C 108 42, 111 102, 104 146 L 87 136 C 91 108, 94 60, 82 40 L 60 34 L 38 40 C 26 60, 29 108, 33 136 Z" fill={fill} fillOpacity="0.9" />
@@ -124,6 +194,7 @@ export function HairDiagram({
         );
 
       case "curtain_bangs":
+      case "face_framing_long":
         return (
           <g>
             <path d="M 14 156 C 8 110, 11 42, 31 22 C 42 14, 51 14, 60 14 C 69 14, 78 14, 89 22 C 109 42, 112 110, 106 156 L 86 152 C 92 112, 92 60, 60 34 C 28 60, 28 112, 34 152 Z" fill={fill} fillOpacity="0.9" />
@@ -132,6 +203,8 @@ export function HairDiagram({
         );
 
       case "soft_waves_long":
+      case "curly_layers_round":
+      case "u_v_shape_long":
         return (
           <g>
             <path
@@ -151,6 +224,7 @@ export function HairDiagram({
         );
 
       case "shoulder_shag":
+      case "wolf_cut":
         return (
           <g>
             <path
@@ -162,11 +236,18 @@ export function HairDiagram({
         );
 
       case "sleek_ponytail":
+      case "low_bun":
+      case "half_up":
+      case "child_braid_pony":
         return (
           <g>
-            {/* High ponytail flowing behind */}
-            <path d="M 76 22 C 92 22, 104 42, 102 86 C 100 108, 96 122, 90 132 C 88 108, 86 72, 76 42 Z" fill={fill} fillOpacity="0.7" />
-            {/* Sleek pulled-back crown */}
+            {styleKey === "low_bun" ? (
+              <circle cx="94" cy="108" r="14" fill={fill} fillOpacity="0.85" />
+            ) : styleKey === "half_up" ? (
+              <path d="M 18 146 C 12 102, 14 44, 34 24 C 44 16, 52 16, 60 16 C 68 16, 76 16, 86 24 C 106 44, 108 102, 102 146 L 88 140 C 90 102, 92 60, 80 42 L 60 36 L 40 42 C 28 60, 30 102, 32 140 Z" fill={fill} fillOpacity="0.72" />
+            ) : (
+              <path d="M 76 22 C 92 22, 104 42, 102 86 C 100 108, 96 122, 90 132 C 88 108, 86 72, 76 42 Z" fill={fill} fillOpacity="0.7" />
+            )}
             <path d="M 27 64 C 26 38, 38 22, 60 22 C 82 22, 94 38, 93 64 L 90 52 C 84 42, 73 36, 60 36 C 47 36, 36 42, 30 52 Z" fill={fill} fillOpacity="0.92" />
           </g>
         );
@@ -175,18 +256,31 @@ export function HairDiagram({
 
   const isLongOrFramed = [
     "classic_bob",
+    "french_bob",
+    "a_line_bob",
+    "child_comfy_bob",
     "lob_layered",
+    "butterfly_mid",
     "curtain_bangs",
+    "face_framing_long",
     "soft_waves_long",
+    "curly_layers_round",
+    "u_v_shape_long",
     "side_swept_bangs",
     "shoulder_shag",
+    "wolf_cut",
     "sleek_ponytail",
+    "low_bun",
+    "half_up",
+    "child_braid_pony",
     "medium_layered_m",
   ].includes(styleKey);
 
   const renderFrontCap = () => {
     switch (styleKey) {
       case "curtain_bangs":
+      case "face_framing_long":
+      case "french_bob":
         return (
           <path
             d="M 27 62 C 26 39, 39 24, 60 24 C 81 24, 94 39, 93 62 L 88 58 C 82 44, 72 37, 60 36 C 48 37, 38 44, 32 58 Z"
@@ -203,6 +297,9 @@ export function HairDiagram({
           />
         );
       case "sleek_ponytail":
+      case "low_bun":
+      case "half_up":
+      case "child_braid_pony":
         return (
           <path
             d="M 27 56 C 27 36, 40 24, 60 24 C 80 24, 93 36, 93 56 C 86 42, 74 36, 60 36 C 46 36, 34 42, 27 56 Z"
@@ -211,8 +308,13 @@ export function HairDiagram({
           />
         );
       case "classic_bob":
+      case "a_line_bob":
+      case "child_comfy_bob":
       case "lob_layered":
+      case "butterfly_mid":
       case "soft_waves_long":
+      case "curly_layers_round":
+      case "u_v_shape_long":
       case "medium_layered_m":
         return (
           <path
@@ -222,6 +324,7 @@ export function HairDiagram({
           />
         );
       case "shoulder_shag":
+      case "wolf_cut":
         return (
           <path
             d="M 27 60 C 27 37, 39 23, 60 23 C 81 23, 93 37, 93 60 L 85 49 L 76 54 L 66 44 L 55 53 L 45 45 L 34 55 Z"
