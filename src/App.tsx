@@ -23,13 +23,20 @@ import { ShapeAtlas } from "./components/ShapeAtlas";
 import { ScanHistory } from "./components/ScanHistory";
 import { BehaviorConsole } from "./components/BehaviorConsole";
 import { AdminAuthModal } from "./components/AdminAuthModal";
+import { ActiveProfileBar } from "./components/ActiveProfileBar";
+import { QuickShapeModal } from "./components/QuickShapeModal";
 import { MobileInstallSheet, OfflineIndicator } from "./components/MobileInstallModal";
 import { usePWAInstall } from "./hooks/usePWAInstall";
 import {
+  clearManualShape,
   clearScanHistory,
   deleteScanRecord,
+  loadManualShape,
   loadScanHistory,
+  loadStylePreference,
+  saveManualShape,
   saveScanRecord,
+  saveStylePreference,
 } from "./lib/storage";
 import {
   getScrollMetrics,
@@ -103,7 +110,14 @@ export default function App() {
   );
   const [atlasShape, setAtlasShape] = useState<FaceShapeId>(initialRoute.shapeId ?? "oval");
   const [isAtlasHub, setIsAtlasHub] = useState<boolean>(initialRoute.path === "/face-shapes");
-  const [stylePreference, setStylePreference] = useState<StylePreference>("male");
+  const [stylePreference, setStylePreferenceState] = useState<StylePreference>(() =>
+    typeof window !== "undefined" ? loadStylePreference() : "male"
+  );
+  const [manualShape, setManualShape] = useState<FaceShapeId | null>(() =>
+    typeof window !== "undefined" ? loadManualShape() : null
+  );
+  const [isDetectingGeometry, setIsDetectingGeometry] = useState(false);
+  const [quickPickerOpen, setQuickPickerOpen] = useState(false);
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -113,6 +127,11 @@ export default function App() {
   const [manualRetryCount, setManualRetryCount] = useState(0);
   const [history, setHistory] = useState<SavedScanRecord[]>([]);
   const [installSheetOpen, setInstallSheetOpen] = useState(false);
+
+  const setStylePreference = useCallback((pref: StylePreference) => {
+    setStylePreferenceState(pref);
+    saveStylePreference(pref);
+  }, []);
 
   // Admin auth token stored strictly in React memory (never persisted to localStorage/sessionStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -632,12 +651,14 @@ export default function App() {
                 details: `اطمینان ${formatFaNumber(analysis.confidence)}٪ · سبک ${pref}${attempt > 0 ? ` · پس از ${attempt} تلاش مجدد خودکار` : ""}`,
               });
 
+              const existingStored = loadScanHistory().find((item) => item.id === targetSession.id);
+              const mergedGeometric = existingStored?.geometric ?? targetSession.geometric;
               const record: SavedScanRecord = {
                 id: targetSession.id,
-                createdAt: new Date().toISOString(),
+                createdAt: existingStored?.createdAt ?? new Date().toISOString(),
                 thumbnailDataUrl: targetSession.thumbnailDataUrl,
                 stylePreference: pref,
-                geometric: targetSession.geometric,
+                geometric: mergedGeometric,
                 aiAnalysis: analysis,
                 finalShape: analysis.primaryShape,
                 finalConfidence: analysis.confidence,
@@ -758,17 +779,93 @@ export default function App() {
         action: "آماده‌سازی تصویر و ارسال به تحلیل هوشمند",
         details: payload.geometric
           ? `تشخیص هندسی اولیه: ${FACE_SHAPES[payload.geometric.primaryShape].nameFa} (${formatFaNumber(payload.geometric.confidence)}٪)`
-          : "بدون داده لندمارک هندسی",
+          : payload.geometricPromise
+            ? "انتقال فوری به گزارش · تشخیص هندسی در پس‌زمینه"
+            : "بدون داده لندمارک هندسی",
       });
+      // A real scan supersedes any earlier manual quick-pick shape
+      clearManualShape();
+      setManualShape(null);
       setManualRetryCount(0);
       setRetryCooldownSec(0);
       setAiFallbackNotice(false);
       setAiRetryAttempt(0);
       setSession(nextSession);
       setActiveTab("report");
-      runServerAiAnalysis(nextSession, stylePreference);
+      window.history.pushState({}, "", "/report");
+
+      // Immediately persist scan record if geometric assessment is already ready
+      // so refreshing the browser during the Gemini request never loses the scan.
+      if (payload.geometric) {
+        setIsDetectingGeometry(false);
+        const initialRecord: SavedScanRecord = {
+          id: nextSession.id,
+          createdAt: new Date().toISOString(),
+          thumbnailDataUrl: nextSession.thumbnailDataUrl,
+          stylePreference,
+          geometric: payload.geometric,
+          aiAnalysis: null,
+          finalShape: payload.geometric.primaryShape,
+          finalConfidence: payload.geometric.confidence,
+        };
+        setHistory(saveScanRecord(initialRecord));
+        void runServerAiAnalysis(nextSession, stylePreference);
+        return;
+      }
+
+      if (payload.geometricPromise) {
+        setIsDetectingGeometry(true);
+        // Kick off AI in parallel OR merge cleanly when geometric resolves
+        void runServerAiAnalysis(nextSession, stylePreference);
+        void payload.geometricPromise.then((geom) => {
+          setIsDetectingGeometry(false);
+          if (!geom) return;
+          setSession((prev) =>
+            prev && prev.id === nextSession.id ? { ...prev, geometric: geom } : prev
+          );
+          const existing = loadScanHistory().find((item) => item.id === nextSession.id);
+          const existingAi = existing?.aiAnalysis ?? null;
+          const mergedRecord: SavedScanRecord = {
+            id: nextSession.id,
+            createdAt: existing?.createdAt ?? new Date().toISOString(),
+            thumbnailDataUrl: nextSession.thumbnailDataUrl,
+            stylePreference,
+            geometric: geom,
+            aiAnalysis: existingAi,
+            finalShape: existingAi?.primaryShape ?? geom.primaryShape,
+            finalConfidence: existingAi?.confidence ?? geom.confidence,
+          };
+          setHistory(saveScanRecord(mergedRecord));
+        });
+        return;
+      }
+
+      setIsDetectingGeometry(false);
+      void runServerAiAnalysis(nextSession, stylePreference);
     },
     [runServerAiAnalysis, stylePreference]
+  );
+
+  const handleQuickShapeSelect = useCallback(
+    (shapeId: FaceShapeId, pref: StylePreference) => {
+      setStylePreference(pref);
+      saveManualShape(shapeId);
+      setManualShape(shapeId);
+      setSession(null);
+      setAiError(null);
+      setAiFallbackNotice(false);
+      setIsAnalyzingAi(false);
+      setIsDetectingGeometry(false);
+      logBehavior({
+        category: "navigation",
+        section: ALL_SECTION_LABELS.scan,
+        action: `انتخاب سریع فرم صورت بدون دوربین (${FACE_SHAPES[shapeId].nameFa})`,
+        details: `سبک ${pref}`,
+      });
+      setActiveTab("report");
+      window.history.pushState({}, "", "/report");
+    },
+    [setStylePreference]
   );
 
   const handleChangeStyleAndReanalyze = (pref: StylePreference) => {
@@ -863,6 +960,7 @@ export default function App() {
   const latestShape =
     session?.aiAnalysis?.primaryShape ??
     session?.geometric?.primaryShape ??
+    manualShape ??
     history[0]?.finalShape ??
     null;
 
@@ -1001,6 +1099,7 @@ export default function App() {
             stylePreference={stylePreference}
             onStylePreferenceChange={setStylePreference}
             onCaptureComplete={handleCaptureComplete}
+            onQuickShapeSelect={handleQuickShapeSelect}
             isAnalyzingExternal={isAnalyzingAi}
             onNavigate={(path) => applyRoutePath(path, true)}
           />
@@ -1011,6 +1110,8 @@ export default function App() {
             imageDataUrl={session?.imageDataUrl ?? null}
             geometric={session?.geometric ?? null}
             aiAnalysis={session?.aiAnalysis ?? null}
+            manualShape={manualShape}
+            isDetectingGeometry={isDetectingGeometry}
             isAnalyzingAi={isAnalyzingAi}
             aiError={aiError}
             aiFallbackNotice={aiFallbackNotice}
@@ -1022,6 +1123,7 @@ export default function App() {
             onChangeStyleAndReanalyze={handleChangeStyleAndReanalyze}
             onRetryAi={handleRetryAi}
             onStartNewScan={() => setActiveTab("scan")}
+            onOpenQuickPicker={() => setQuickPickerOpen(true)}
             onOpenBeardAdvisor={() => {
               setGroomingSubTab("beard");
               setActiveTab("beards");
@@ -1035,17 +1137,31 @@ export default function App() {
         )}
 
         {activeTab === "glasses" && (
-          <GlassesAdvisor
-            detectedShape={latestShape}
-            aiGlassesGuide={latestAiGlassesGuide}
-            userImageDataUrl={session?.imageDataUrl ?? null}
-            userKeypoints={session?.geometric?.keypoints ?? null}
-            onStartScan={() => setActiveTab("scan")}
-          />
+          <div className="space-y-4">
+            <ActiveProfileBar
+              shape={latestShape}
+              stylePreference={stylePreference}
+              onOpenReport={() => applyRoutePath("/report")}
+              onStartScan={() => applyRoutePath("/")}
+            />
+            <GlassesAdvisor
+              detectedShape={latestShape}
+              aiGlassesGuide={latestAiGlassesGuide}
+              userImageDataUrl={session?.imageDataUrl ?? null}
+              userKeypoints={session?.geometric?.keypoints ?? null}
+              onStartScan={() => setActiveTab("scan")}
+            />
+          </div>
         )}
 
         {activeTab === "beards" && (
-          <div className="space-y-6 animate-atelier-in">
+          <div className="space-y-5 animate-atelier-in">
+            <ActiveProfileBar
+              shape={latestShape}
+              stylePreference={stylePreference}
+              onOpenReport={() => applyRoutePath("/report")}
+              onStartScan={() => applyRoutePath("/")}
+            />
             <div className="flex items-center justify-between gap-4">
               <div
                 role="tablist"
@@ -1112,7 +1228,13 @@ export default function App() {
         )}
 
         {activeTab === "library" && (
-          <div className="space-y-6 animate-atelier-in">
+          <div className="space-y-5 animate-atelier-in">
+            <ActiveProfileBar
+              shape={latestShape}
+              stylePreference={stylePreference}
+              onOpenReport={() => applyRoutePath("/report")}
+              onStartScan={() => applyRoutePath("/")}
+            />
             {/* Clean segmented switcher between Face Shape Atlas & Scan History */}
             <div className="flex items-center justify-between gap-4">
               <div
@@ -1266,6 +1388,17 @@ export default function App() {
         open={adminModalOpen}
         onClose={() => setAdminModalOpen(false)}
         onAuthenticated={handleAdminAuthenticated}
+      />
+
+      {/* Global Quick 10-second Shape Picker (opened from Report empty state) */}
+      <QuickShapeModal
+        open={quickPickerOpen}
+        initialStyle={stylePreference}
+        onClose={() => setQuickPickerOpen(false)}
+        onComplete={(shapeId, pref) => {
+          setQuickPickerOpen(false);
+          handleQuickShapeSelect(shapeId, pref);
+        }}
       />
 
       {/* Mobile PWA Install Sheet & Offline Connectivity Indicator */}

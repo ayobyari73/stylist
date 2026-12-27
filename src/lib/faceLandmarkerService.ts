@@ -175,3 +175,30 @@ export function getImageFaceLandmarker(): Promise<FaceLandmarker> {
   }
   return imageLandmarkerPromise;
 }
+
+let prefetchStarted = false;
+
+/**
+ * Warms up the MediaPipe WASM binary and face_landmarker.task model in memory
+ * without blocking rendering or throwing errors if offline/slow.
+ */
+export function prefetchFaceLandmarker(): void {
+  if (prefetchStarted || typeof window === "undefined") return;
+  prefetchStarted = true;
+
+  const warm = () => {
+    Promise.all([getVisionFileset(), getModelBuffer()]).catch(() => {
+      // Allow retrying later on explicit user action
+      prefetchStarted = false;
+    });
+  };
+
+  if ("requestIdleCallback" in window) {
+    (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(
+      warm,
+      { timeout: 2500 }
+    );
+  } else {
+    globalThis.setTimeout(warm, 900);
+  }
+}

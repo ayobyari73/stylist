@@ -1,7 +1,65 @@
-import { SavedScanRecord } from "../types/face";
+import { FaceShapeId, SavedScanRecord, StylePreference } from "../types/face";
 
 const STORAGE_KEY = "rokhsanj_scan_history_v1";
+const PREF_KEY = "rokhsanj_style_preference_v1";
+const MANUAL_SHAPE_KEY = "rokhsanj_manual_shape_v1";
 const MAX_RECORDS = 12;
+
+export function loadStylePreference(): StylePreference {
+  try {
+    const val = localStorage.getItem(PREF_KEY);
+    if (val === "male" || val === "female" || val === "neutral") return val;
+    return "male";
+  } catch {
+    return "male";
+  }
+}
+
+export function saveStylePreference(pref: StylePreference): void {
+  try {
+    localStorage.setItem(PREF_KEY, pref);
+  } catch {
+    // Ignore storage failures cleanly
+  }
+}
+
+const VALID_SHAPES: readonly FaceShapeId[] = [
+  "oval",
+  "round",
+  "square",
+  "oblong",
+  "heart",
+  "diamond",
+  "triangle",
+];
+
+export function loadManualShape(): FaceShapeId | null {
+  try {
+    const val = localStorage.getItem(MANUAL_SHAPE_KEY);
+    if (val && (VALID_SHAPES as readonly string[]).includes(val)) {
+      return val as FaceShapeId;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveManualShape(shape: FaceShapeId): void {
+  try {
+    localStorage.setItem(MANUAL_SHAPE_KEY, shape);
+  } catch {
+    // Ignore storage failures cleanly
+  }
+}
+
+export function clearManualShape(): void {
+  try {
+    localStorage.removeItem(MANUAL_SHAPE_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 export function loadScanHistory(): SavedScanRecord[] {
   try {

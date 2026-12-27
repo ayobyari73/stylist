@@ -28,10 +28,12 @@ import {
   extractKeypoints,
   MIN_FACE_DISTANCE_RATIO,
 } from "../lib/faceGeometry";
-import { getImageFaceLandmarker, getVideoFaceLandmarker } from "../lib/faceLandmarkerService";
+import { getImageFaceLandmarker, getVideoFaceLandmarker, prefetchFaceLandmarker } from "../lib/faceLandmarkerService";
 import { formatFaNumber } from "../data/faceShapes";
 import { logBehavior } from "../lib/behaviorLogger";
 import { renderOptimizedJpeg } from "../lib/imageOptimizer";
+import { QuickShapeModal } from "./QuickShapeModal";
+import { FaceShapeId } from "../types/face";
 
 export interface CapturedFacePayload {
   capturedImageDataUrl: string;
@@ -39,12 +41,15 @@ export interface CapturedFacePayload {
   imageBase64: string;
   mimeType: "image/jpeg";
   geometric: GeometricAssessment | null;
+  /** Optional background geometric detection promise for instant optimistic gallery transitions */
+  geometricPromise?: Promise<GeometricAssessment | null>;
 }
 
 interface CameraScannerProps {
   stylePreference: StylePreference;
   onStylePreferenceChange: (pref: StylePreference) => void;
   onCaptureComplete: (payload: CapturedFacePayload) => void;
+  onQuickShapeSelect?: (shapeId: FaceShapeId, style: StylePreference) => void;
   isAnalyzingExternal: boolean;
   onNavigate?: (path: string) => void;
 }
@@ -66,7 +71,7 @@ const INITIAL_ALIGNMENT: PoseAlignmentStatus = {
   primaryHint: "برای شروع تشخیص دقیق، دوربین را روشن کنید یا یک عکس تمام‌رخ انتخاب کنید",
 };
 
-const AUTO_CAPTURE_HOLD_MS = 1250;
+const AUTO_CAPTURE_HOLD_MS = 900;
 
 const EDITORIAL_GUIDES = [
   {
@@ -103,6 +108,7 @@ export function CameraScanner({
   stylePreference,
   onStylePreferenceChange,
   onCaptureComplete,
+  onQuickShapeSelect,
   isAnalyzingExternal,
   onNavigate,
 }: CameraScannerProps) {
@@ -136,10 +142,17 @@ export function CameraScanner({
     jawAngle: number;
   } | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [quickModalOpen, setQuickModalOpen] = useState(false);
 
   const autoCaptureRef = useRef(autoCapture);
   const showCalipersRef = useRef(showCalipers);
   const facingModeRef = useRef(facingMode);
+
+  // Quietly warm up MediaPipe WASM & model during browser idle time for faster first scan
+  useEffect(() => {
+    prefetchFaceLandmarker();
+  }, []);
 
   useEffect(() => {
     autoCaptureRef.current = autoCapture;
@@ -578,107 +591,146 @@ export function CameraScanner({
     }
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const processImageFile = useCallback(
+    async (file: File, source: "gallery" | "drop" | "paste" = "gallery") => {
+      if (!file.type.startsWith("image/")) {
+        setCameraError("لطفاً یک فایل تصویری معتبر (JPG، PNG یا WebP) انتخاب کنید.");
+        return;
+      }
+
+      setUploadingPhoto(true);
+      setCameraError(null);
+      stopCamera();
+
+      logBehavior({
+        category: "camera",
+        section: "اسکن دوربین",
+        action:
+          source === "drop"
+            ? "رها کردن تصویر (Drag & Drop)"
+            : source === "paste"
+              ? "چسباندن تصویر از کلیپ‌بورد (Paste)"
+              : "انتخاب تصویر از گالری",
+        details: `${file.name || "clipboard-image"} (${Math.round(file.size / 1024)} KB)`,
+      });
+
+      try {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.decoding = "async";
+
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error("تصویر انتخاب‌شده قابل خواندن نیست."));
+          img.src = objectUrl;
+        });
+
+        const iw = img.naturalWidth;
+        const ih = img.naturalHeight;
+
+        const optimized = renderOptimizedJpeg(img, iw, ih, {
+          maxDimension: 800,
+          initialQuality: 0.8,
+        });
+        const outW = optimized.width;
+        const outH = optimized.height;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("خطا در پردازش تصویر.");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, outW, outH);
+
+        const thumb = renderOptimizedJpeg(img, iw, ih, {
+          maxDimension: 260,
+          initialQuality: 0.72,
+        });
+
+        URL.revokeObjectURL(objectUrl);
+
+        // Kick off on-device 478-point landmark detection asynchronously so the user
+        // transitions to /report immediately instead of waiting for WASM download/init.
+        const geometricPromise: Promise<GeometricAssessment | null> = (async () => {
+          try {
+            const landmarker = await getImageFaceLandmarker();
+            const result = landmarker.detect(canvas);
+            if (result.faceLandmarks && result.faceLandmarks.length > 0) {
+              const lm = result.faceLandmarks[0];
+              const mat = result.facialTransformationMatrixes?.[0]?.data ?? null;
+              const sampleCanvas = sampleCanvasRef.current || document.createElement("canvas");
+              sampleCanvasRef.current = sampleCanvas;
+              const lightScore = estimateLightingScore(canvas, sampleCanvas);
+              const status = evaluatePoseAlignment(lm, outW, outH, lightScore, mat);
+              return analyzeFaceGeometry(
+                lm,
+                outW,
+                outH,
+                {
+                  yawDeg: status.yawDeg,
+                  rollDeg: status.rollDeg,
+                  pitchDeg: status.pitchDeg,
+                  lightingScore: status.lightingScore,
+                },
+                1
+              );
+            }
+          } catch {
+            // Proceed cleanly with AI visual analysis even if on-device landmarking fails
+          }
+          return null;
+        })();
+
+        onCaptureComplete({
+          capturedImageDataUrl: optimized.dataUrl,
+          thumbnailDataUrl: thumb.dataUrl,
+          imageBase64: optimized.base64,
+          mimeType: "image/jpeg",
+          geometric: null,
+          geometricPromise,
+        });
+      } catch (err: unknown) {
+        setCameraError(
+          err instanceof Error ? err.message : "خطا در پردازش تصویر انتخاب‌شده."
+        );
+      } finally {
+        setUploadingPhoto(false);
+      }
+    },
+    [onCaptureComplete, stopCamera]
+  );
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-
-    setUploadingPhoto(true);
-    setCameraError(null);
-    stopCamera();
-
-    logBehavior({
-      category: "camera",
-      section: "اسکن دوربین",
-      action: "انتخاب تصویر از گالری",
-      details: `${file.name} (${Math.round(file.size / 1024)} KB)`,
-    });
-
-    try {
-      const objectUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.decoding = "async";
-
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error("تصویر انتخاب‌شده قابل خواندن نیست."));
-        img.src = objectUrl;
-      });
-
-      const iw = img.naturalWidth;
-      const ih = img.naturalHeight;
-
-      // Resize & compress into clean JPEG (max 800px, adaptive quality)
-      const optimized = renderOptimizedJpeg(img, iw, ih, {
-        maxDimension: 800,
-        initialQuality: 0.8,
-      });
-      const outW = optimized.width;
-      const outH = optimized.height;
-
-      const canvas = document.createElement("canvas");
-      canvas.width = outW;
-      canvas.height = outH;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("خطا در پردازش تصویر.");
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, outW, outH);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, 0, 0, outW, outH);
-
-      // Thumbnail
-      const thumb = renderOptimizedJpeg(img, iw, ih, {
-        maxDimension: 260,
-        initialQuality: 0.72,
-      });
-
-      // Run MediaPipe Image FaceLandmarker to extract exact 478-point geometric ratios
-      let geometric: GeometricAssessment | null = null;
-      try {
-        const landmarker = await getImageFaceLandmarker();
-        const result = landmarker.detect(canvas);
-        if (result.faceLandmarks && result.faceLandmarks.length > 0) {
-          const lm = result.faceLandmarks[0];
-          const mat = result.facialTransformationMatrixes?.[0]?.data ?? null;
-          const sampleCanvas = sampleCanvasRef.current || document.createElement("canvas");
-          sampleCanvasRef.current = sampleCanvas;
-          const lightScore = estimateLightingScore(canvas, sampleCanvas);
-          const status = evaluatePoseAlignment(lm, outW, outH, lightScore, mat);
-          geometric = analyzeFaceGeometry(
-            lm,
-            outW,
-            outH,
-            {
-              yawDeg: status.yawDeg,
-              rollDeg: status.rollDeg,
-              pitchDeg: status.pitchDeg,
-              lightingScore: status.lightingScore,
-            },
-            1
-          );
-        }
-      } catch {
-        // Proceed with AI visual analysis even if on-device landmarking fails on a photo
-      }
-
-      URL.revokeObjectURL(objectUrl);
-
-      onCaptureComplete({
-        capturedImageDataUrl: optimized.dataUrl,
-        thumbnailDataUrl: thumb.dataUrl,
-        imageBase64: optimized.base64,
-        mimeType: "image/jpeg",
-        geometric,
-      });
-    } catch (err: unknown) {
-      setCameraError(
-        err instanceof Error ? err.message : "خطا در پردازش تصویر انتخاب‌شده."
-      );
-    } finally {
-      setUploadingPhoto(false);
-    }
+    void processImageFile(file, "gallery");
   };
+
+  // Global clipboard paste handler (Ctrl+V / Cmd+V) when viewing the scanner
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      if (uploadingPhoto || isAnalyzingExternal || quickModalOpen) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            void processImageFile(file, "paste");
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [isAnalyzingExternal, processImageFile, quickModalOpen, uploadingPhoto]);
 
   const alignmentChecks = [
     {
@@ -719,10 +771,36 @@ export function CameraScanner({
         {/* Primary Viewfinder Column */}
         <div className="lg:col-span-7 flex flex-col gap-4">
           <div
-            className={`relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[76vh] rounded-3xl overflow-hidden bg-[#1B1E1B] border border-[#2C302C] shadow-[0_18px_48px_-24px_rgba(22,23,21,0.45)] ${
-              !cameraActive ? "min-h-[460px]" : ""
-            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!cameraActive && !isDraggingFile) setIsDraggingFile(true);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+                setIsDraggingFile(false);
+              }
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingFile(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void processImageFile(file, "drop");
+            }}
+            className={`relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[76vh] rounded-3xl overflow-hidden bg-[#1B1E1B] border shadow-[0_18px_48px_-24px_rgba(22,23,21,0.45)] transition-colors ${
+              isDraggingFile ? "border-[#34D399] ring-2 ring-[#34D399]/50" : "border-[#2C302C]"
+            } ${!cameraActive ? "min-h-[460px]" : ""}`}
           >
+            {/* Drag & Drop feedback overlay */}
+            {isDraggingFile && (
+              <div className="absolute inset-0 z-30 bg-[#0F5C4D]/88 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white">
+                <ImagePlus className="w-12 h-12 mb-3" />
+                <div className="text-lg font-extrabold">تصویر را اینجا رها کنید</div>
+                <p className="text-xs text-white/85 mt-1">
+                  بلافاصله تحلیل و به گزارش شخصی منتقل می‌شوید
+                </p>
+              </div>
+            )}
+
             {/* Video feed */}
             <video
               ref={videoRef}
@@ -797,7 +875,7 @@ export function CameraScanner({
                     <span>۴۷۸ نقطه سه‌بعدی چهره</span>
                   </span>
                   <span className="backdrop-blur-sm bg-black/35 px-2.5 py-1 rounded-full">
-                    بدون نیاز به نصب
+                    رها کردن عکس یا Ctrl+V
                   </span>
                 </div>
 
@@ -806,7 +884,7 @@ export function CameraScanner({
                   {uploadingPhoto && (
                     <div className="mb-3 inline-flex items-center gap-2 text-xs text-white bg-[#0F5C4D] px-3 py-1.5 rounded-full">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>در حال تحلیل تصویر انتخاب‌شده...</span>
+                      <span>در حال آماده‌سازی تصویر...</span>
                     </div>
                   )}
 
@@ -820,6 +898,8 @@ export function CameraScanner({
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
                     <button
                       type="button"
+                      onMouseEnter={() => prefetchFaceLandmarker()}
+                      onTouchStart={() => prefetchFaceLandmarker()}
                       onClick={() => startCamera(facingMode)}
                       disabled={uploadingPhoto || isAnalyzingExternal}
                       className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
@@ -830,6 +910,8 @@ export function CameraScanner({
 
                     <button
                       type="button"
+                      onMouseEnter={() => prefetchFaceLandmarker()}
+                      onTouchStart={() => prefetchFaceLandmarker()}
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploadingPhoto || isAnalyzingExternal}
                       className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
@@ -839,10 +921,24 @@ export function CameraScanner({
                     </button>
                   </div>
 
-                  <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-white/70">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
-                    <span>پردازش نقاط چهره روی دستگاه انجام می‌شود · تصاویر عمومی ذخیره نمی‌شوند</span>
-                  </p>
+                  <div className="mt-3.5 w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    {onQuickShapeSelect ? (
+                      <button
+                        type="button"
+                        onClick={() => setQuickModalOpen(true)}
+                        className="text-[#A7F3D0] hover:text-white font-semibold underline-offset-4 hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>عکس ندارید؟ انتخاب سریع در ۱۰ ثانیه</span>
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="inline-flex items-center gap-1 text-white/70">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
+                      <span>پردازش خصوصی روی دستگاه</span>
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
@@ -1233,6 +1329,18 @@ export function CameraScanner({
             ))}
           </div>
         </section>
+      )}
+      {/* Quick 10-second Zero-Camera Shape Picker */}
+      {onQuickShapeSelect && (
+        <QuickShapeModal
+          open={quickModalOpen}
+          initialStyle={stylePreference}
+          onClose={() => setQuickModalOpen(false)}
+          onComplete={(shapeId, pref) => {
+            setQuickModalOpen(false);
+            onQuickShapeSelect(shapeId, pref);
+          }}
+        />
       )}
     </div>
   );
