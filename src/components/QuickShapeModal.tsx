@@ -7,6 +7,7 @@ import { ShapeDiagram } from "./ShapeDiagram";
 interface QuickShapeModalProps {
   open: boolean;
   initialStyle: StylePreference;
+  skipStyleStep?: boolean;
   onClose: () => void;
   onComplete: (shapeId: FaceShapeId, style: StylePreference) => void;
 }
@@ -41,16 +42,17 @@ const STYLE_OPTIONS: { id: StylePreference; title: string; subtitle: string }[] 
 export function QuickShapeModal({
   open,
   initialStyle,
+  skipStyleStep = false,
   onClose,
   onComplete,
 }: QuickShapeModalProps) {
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(skipStyleStep ? 2 : 1);
   const [stylePref, setStylePref] = useState<StylePreference>(initialStyle);
   const [pickedShape, setPickedShape] = useState<FaceShapeId | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setStep(1);
+    setStep(skipStyleStep ? 2 : 1);
     setStylePref(initialStyle);
     setPickedShape(null);
 
@@ -64,7 +66,7 @@ export function QuickShapeModal({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKey);
     };
-  }, [open, initialStyle, onClose]);
+  }, [open, initialStyle, skipStyleStep, onClose]);
 
   if (!open) return null;
 
@@ -77,27 +79,31 @@ export function QuickShapeModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4E0D8] p-5 sm:p-6 pb-safe shadow-2xl animate-atelier-in"
+        className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4E0D8] p-4 sm:p-5 pb-safe shadow-2xl animate-atelier-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden w-10 h-1.5 bg-[#DFDCD3] rounded-full mx-auto mb-4" />
+        <div className="sm:hidden w-10 h-1.5 bg-[#DFDCD3] rounded-full mx-auto mb-3" />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 mb-4">
+        <div className="flex items-start justify-between gap-4 mb-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F5C4D] mb-1">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>گام {step === 1 ? "۱" : "۲"} از ۲ · بدون نیاز به دوربین</span>
+              <span>
+                {skipStyleStep
+                  ? "انتخاب سریع فرم صورت · بدون نیاز به دوربین"
+                  : `گام ${step === 1 ? "۱" : "۲"} از ۲ · بدون نیاز به دوربین`}
+              </span>
             </div>
             <h2 id="quick-shape-title" className="text-lg sm:text-xl font-extrabold text-[#161715]">
               {step === 1
                 ? "نوع پیشنهادهای استایل خود را انتخاب کنید"
                 : "کدام فرم صورت به شما نزدیک‌تر است؟"}
             </h2>
-            <p className="text-xs sm:text-sm text-[#555650] mt-1">
+            <p className="text-xs sm:text-sm text-[#555650] mt-0.5">
               {step === 1
                 ? "بر اساس این انتخاب، گزارش اختصاصی عینک، ریش و مو بلافاصله تنظیم می‌شود."
-                : "با یک لمس، گزارش اختصاصی و پیشنهادهای مناسب چهره شما بلافاصله باز می‌شود."}
+                : "با یک لمس، گزارش اختصاصی و ۳ پیشنهاد مناسب چهره شما بلافاصله باز می‌شود."}
             </p>
           </div>
           <button
@@ -197,14 +203,20 @@ export function QuickShapeModal({
             </div>
 
             <div className="flex items-center justify-between pt-3 border-t border-[#ECE9E2]">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="min-h-[40px] px-3 rounded-xl text-xs font-semibold text-[#555650] hover:bg-[#F3F1EC] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-                <span>تغییر سبک ({STYLE_OPTIONS.find((s) => s.id === stylePref)?.title})</span>
-              </button>
+              {!skipStyleStep ? (
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="min-h-[40px] px-3 rounded-xl text-xs font-semibold text-[#555650] hover:bg-[#F3F1EC] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>تغییر سبک ({STYLE_OPTIONS.find((s) => s.id === stylePref)?.title})</span>
+                </button>
+              ) : (
+                <span className="text-[11px] font-semibold text-[#0F5C4D]">
+                  پیشنهادها مطابق پروفایل شما فیلتر می‌شوند
+                </span>
+              )}
               <span className="text-[11px] text-[#75766F]">
                 هر زمان می‌توانید اسکن دوربین هم انجام دهید
               </span>

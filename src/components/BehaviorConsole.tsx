@@ -5,14 +5,17 @@ import {
   Copy,
   Download,
   LogOut,
+  MessageSquareHeart,
   MousePointerClick,
   Navigation,
   Pause,
+  Phone,
   Play,
   RefreshCw,
   ScrollText,
   Search,
   Smartphone,
+  Star,
   Terminal,
   Trash2,
 } from "lucide-react";
@@ -24,7 +27,30 @@ import {
   setBehaviorRecording,
   summarizeSections,
 } from "../lib/behaviorLogger";
-import { formatFaNumber } from "../data/faceShapes";
+import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
+import { FaceShapeId } from "../types/face";
+
+interface SavedLeadRecord {
+  id: string;
+  createdAt: string;
+  phone: string;
+  name: string;
+  age: number | null;
+  gender: "male" | "female" | "child";
+  faceShape: string;
+  confidence: number;
+  source: string;
+}
+
+interface SavedFeedbackRecord {
+  id: string;
+  createdAt: string;
+  rating: number;
+  message: string;
+  name: string;
+  phone: string;
+  faceShape: string;
+}
 
 interface BehaviorConsoleProps {
   adminToken: string;
@@ -93,7 +119,12 @@ export function BehaviorConsole({
   onLogout,
   onSessionExpired,
 }: BehaviorConsoleProps) {
+  const [consoleTab, setConsoleTab] = useState<"logs" | "leads">("logs");
   const [logs, setLogs] = useState<BehaviorLogEntry[]>([]);
+  const [leads, setLeads] = useState<SavedLeadRecord[]>([]);
+  const [feedback, setFeedback] = useState<SavedFeedbackRecord[]>([]);
+  const [leadCount, setLeadCount] = useState<number>(0);
+  const [feedbackCount, setFeedbackCount] = useState<number>(0);
   const [mobileInstallCount, setMobileInstallCount] = useState<number>(0);
   const [aiStatus, setAiStatus] = useState<AiStatusState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,6 +155,12 @@ export function BehaviorConsole({
       if (typeof data?.mobileInstallCount === "number") {
         setMobileInstallCount(data.mobileInstallCount);
       }
+      if (typeof data?.leadCount === "number") {
+        setLeadCount(data.leadCount);
+      }
+      if (typeof data?.feedbackCount === "number") {
+        setFeedbackCount(data.feedbackCount);
+      }
       if (data?.aiStatus && typeof data.aiStatus === "object") {
         setAiStatus(data.aiStatus as AiStatusState);
       }
@@ -134,11 +171,85 @@ export function BehaviorConsole({
     }
   }, [adminToken, onSessionExpired]);
 
+  const fetchServerLeads = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/leads", {
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+        },
+      });
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!response.ok) return;
+      const data = await response.json();
+      if (Array.isArray(data?.leads)) {
+        setLeads(data.leads);
+        setLeadCount(data.leads.length);
+      }
+      if (Array.isArray(data?.feedback)) {
+        setFeedback(data.feedback);
+        setFeedbackCount(data.feedback.length);
+      }
+    } catch {
+      // Keep last loaded state
+    }
+  }, [adminToken, onSessionExpired]);
+
+  const handleDeleteLead = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/leads/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (res.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (res.ok) {
+        setLeads((prev) => {
+          const next = prev.filter((item) => item.id !== id);
+          setLeadCount(next.length);
+          return next;
+        });
+      }
+    } catch {
+      // Ignore network errors
+    }
+  };
+
+  const handleDownloadLeadsCsv = () => {
+    const headers = ["createdAt", "name", "phone", "age", "gender", "faceShape", "confidence", "source"];
+    const rows = leads.map((l) =>
+      headers
+        .map((k) => {
+          const val = String((l as unknown as Record<string, unknown>)[k] ?? "").replace(/"/g, '""');
+          return `"${val}"`;
+        })
+        .join(",")
+    );
+    const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rokhsanj-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   useEffect(() => {
     fetchServerLogs();
-    const timer = window.setInterval(fetchServerLogs, 4000);
+    fetchServerLeads();
+    const timer = window.setInterval(() => {
+      fetchServerLogs();
+      if (consoleTab === "leads") fetchServerLeads();
+    }, 4000);
     return () => window.clearInterval(timer);
-  }, [fetchServerLogs]);
+  }, [fetchServerLogs, fetchServerLeads, consoleTab]);
 
   const sectionSummaries = useMemo(
     () => summarizeSections(logs, knownSections),
@@ -350,6 +461,164 @@ export function BehaviorConsole({
           </button>
         </div>
       </div>
+
+      {/* Console Tab Switcher: Behavior Logs vs Saved Leads & Feedback */}
+      <div className="inline-flex p-1 rounded-xl bg-[#EAE6DE] gap-1">
+        <button
+          type="button"
+          data-log-ignore="true"
+          onClick={() => setConsoleTab("logs")}
+          className={`min-h-[40px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+            consoleTab === "logs"
+              ? "bg-white text-[#141513] shadow-xs"
+              : "text-[#575854] hover:text-[#141513]"
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5" />
+          <span>لاگ رفتار کاربران ({formatFaNumber(logs.length)})</span>
+        </button>
+        <button
+          type="button"
+          data-log-ignore="true"
+          onClick={() => {
+            setConsoleTab("leads");
+            fetchServerLeads();
+          }}
+          className={`min-h-[40px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+            consoleTab === "leads"
+              ? "bg-white text-[#141513] shadow-xs"
+              : "text-[#575854] hover:text-[#141513]"
+          }`}
+        >
+          <Phone className="w-3.5 h-3.5" />
+          <span>شماره‌ها و فیدبک‌ها ({formatFaNumber(leadCount)} / {formatFaNumber(feedbackCount)})</span>
+        </button>
+      </div>
+
+      {consoleTab === "leads" && (
+        <div className="space-y-6">
+          <section className="bg-white rounded-2xl border border-[#E5E5E0] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#141513] inline-flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-[#0F5C4D]" />
+                  <span>شماره تلفن‌های ذخیره‌شده ({formatFaNumber(leads.length)})</span>
+                </h2>
+                <p className="text-xs text-[#6B6D67] mt-0.5">
+                  کاربرانی که نتیجه اسکن اختصاصی خود را با شماره تلفن ثبت کرده‌اند
+                </p>
+              </div>
+              <button
+                type="button"
+                data-log-ignore="true"
+                disabled={leads.length === 0}
+                onClick={handleDownloadLeadsCsv}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>دانلود CSV</span>
+              </button>
+            </div>
+
+            {leads.length === 0 ? (
+              <div className="py-8 text-center text-sm text-[#6B6D67]">
+                هنوز شماره تلفنی ثبت نشده است.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-[#EFEFEA] text-[#6B6D67]">
+                      <th className="py-2.5 px-2 font-semibold">نام</th>
+                      <th className="py-2.5 px-2 font-semibold">شماره تماس</th>
+                      <th className="py-2.5 px-2 font-semibold">سن / گروه</th>
+                      <th className="py-2.5 px-2 font-semibold">فرم صورت</th>
+                      <th className="py-2.5 px-2 font-semibold">منبع</th>
+                      <th className="py-2.5 px-2 font-semibold">زمان</th>
+                      <th className="py-2.5 px-2 font-semibold" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F3F1EC]">
+                    {leads.map((lead) => (
+                      <tr key={lead.id} className="hover:bg-[#FAF9F6]">
+                        <td className="py-2.5 px-2 font-bold text-[#141513]">{lead.name || "—"}</td>
+                        <td className="py-2.5 px-2 font-mono tabular-nums text-[#0F5C4D] font-bold" dir="ltr">
+                          {lead.phone}
+                        </td>
+                        <td className="py-2.5 px-2 text-[#4A4C47]">
+                          {lead.gender === "child"
+                            ? "کودک"
+                            : lead.gender === "female"
+                              ? "خانم"
+                              : "آقا"}
+                          {lead.age ? ` · ${formatFaNumber(lead.age)}` : ""}
+                        </td>
+                        <td className="py-2.5 px-2 font-semibold text-[#141513]">
+                          {FACE_SHAPES[lead.faceShape as FaceShapeId]?.nameFa ?? lead.faceShape}
+                        </td>
+                        <td className="py-2.5 px-2 text-[#6B6D67]">
+                          {lead.source === "quick_shape" ? "انتخاب سریع" : "اسکن"}
+                        </td>
+                        <td className="py-2.5 px-2 text-[#6B6D67] tabular-nums" dir="ltr">
+                          {new Date(lead.createdAt).toLocaleString("fa-IR")}
+                        </td>
+                        <td className="py-2.5 px-2 text-left">
+                          <button
+                            type="button"
+                            data-log-ignore="true"
+                            onClick={() => handleDeleteLead(lead.id)}
+                            aria-label="حذف شماره"
+                            className="p-1.5 rounded-lg text-[#991B1B] hover:bg-[#FEF2F2] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="bg-white rounded-2xl border border-[#E5E5E0] p-5 space-y-4">
+            <h2 className="text-base font-bold text-[#141513] inline-flex items-center gap-2">
+              <MessageSquareHeart className="w-4 h-4 text-[#A87F43]" />
+              <span>بازخوردهای کاربران ({formatFaNumber(feedback.length)})</span>
+            </h2>
+            {feedback.length === 0 ? (
+              <div className="py-8 text-center text-sm text-[#6B6D67]">
+                هنوز بازخوردی ثبت نشده است.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {feedback.map((item) => (
+                  <article key={item.id} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#141513]">
+                        {item.name || "کاربر"}
+                        {item.phone ? ` · ${item.phone}` : ""}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 text-[#A87F43]">
+                        <Star className="w-3.5 h-3.5 fill-[#A87F43]" />
+                        <span className="font-bold tabular-nums">{formatFaNumber(item.rating)}/۵</span>
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#2D2F2B] leading-relaxed">{item.message}</p>
+                    <div className="text-[11px] text-[#6B6D67] flex items-center justify-between">
+                      <span>{FACE_SHAPES[item.faceShape as FaceShapeId]?.nameFa ?? item.faceShape}</span>
+                      <span>{new Date(item.createdAt).toLocaleString("fa-IR")}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {consoleTab === "logs" && (
+      <div className="space-y-6">
 
       {/* Admin-only AI Connectivity Diagnostics */}
       {aiStatus && (
@@ -683,6 +952,8 @@ export function BehaviorConsole({
           )}
         </div>
       </section>
+      </div>
+      )}
     </div>
   );
 }

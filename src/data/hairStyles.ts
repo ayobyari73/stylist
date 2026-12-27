@@ -576,9 +576,18 @@ export function getHairstylesForFaceShape(
     if (preference === "female") return item.audience === "female" || item.audience === "unisex";
     return true;
   };
+  const audienceRank = (item: HairStyleCatalogItem) => {
+    if (preference === "female") return item.audience === "female" ? 0 : 1;
+    if (preference === "male") return item.audience === "male" ? 0 : 1;
+    return 0;
+  };
   const pool = HAIR_STYLES.filter(byPref);
-  const best = pool.filter((h) => h.bestFor.includes(shape));
-  const good = pool.filter((h) => !h.bestFor.includes(shape) && h.goodFor.includes(shape));
+  const best = pool
+    .filter((h) => h.bestFor.includes(shape))
+    .sort((a, b) => audienceRank(a) - audienceRank(b));
+  const good = pool
+    .filter((h) => !h.bestFor.includes(shape) && h.goodFor.includes(shape))
+    .sort((a, b) => audienceRank(a) - audienceRank(b));
   const avoid = pool.filter((h) => h.avoidFor.includes(shape));
   return {
     recommended: [...best, ...good],

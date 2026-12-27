@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Camera,
   Check,
   FlipHorizontal2,
   ImagePlus,
   Loader2,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -13,12 +15,17 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  User,
 } from "lucide-react";
 import {
+  FaceShapeId,
   GeometricAssessment,
   NormalizedPoint,
   PoseAlignmentStatus,
   StylePreference,
+  UserGender,
+  UserProfile,
+  isChildUser,
 } from "../types/face";
 import {
   analyzeFaceGeometry,
@@ -32,8 +39,8 @@ import { getImageFaceLandmarker, getVideoFaceLandmarker, prefetchFaceLandmarker 
 import { formatFaNumber } from "../data/faceShapes";
 import { logBehavior } from "../lib/behaviorLogger";
 import { renderOptimizedJpeg } from "../lib/imageOptimizer";
+import { normalizeDigits } from "../lib/storage";
 import { QuickShapeModal } from "./QuickShapeModal";
-import { FaceShapeId } from "../types/face";
 
 export interface CapturedFacePayload {
   capturedImageDataUrl: string;
@@ -48,6 +55,8 @@ export interface CapturedFacePayload {
 interface CameraScannerProps {
   stylePreference: StylePreference;
   onStylePreferenceChange: (pref: StylePreference) => void;
+  userProfile?: UserProfile | null;
+  onUserProfileChange?: (profile: UserProfile) => void;
   onCaptureComplete: (payload: CapturedFacePayload) => void;
   onQuickShapeSelect?: (shapeId: FaceShapeId, style: StylePreference) => void;
   isAnalyzingExternal: boolean;
@@ -107,6 +116,8 @@ const EDITORIAL_GUIDES = [
 export function CameraScanner({
   stylePreference,
   onStylePreferenceChange,
+  userProfile = null,
+  onUserProfileChange,
   onCaptureComplete,
   onQuickShapeSelect,
   isAnalyzingExternal,
@@ -126,6 +137,7 @@ export function CameraScanner({
   const lightingScoreRef = useRef<number>(80);
   const lastVideoTimeRef = useRef<number>(-1);
   const isCapturingRef = useRef<boolean>(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
@@ -144,6 +156,98 @@ export function CameraScanner({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [quickModalOpen, setQuickModalOpen] = useState(false);
+
+  // Guided 3-step onboarding: 1) how to scan, 2) name/age/gender, 3) scan/upload
+  const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(() =>
+    userProfile ? 3 : 1
+  );
+  const [draftName, setDraftName] = useState<string>(userProfile?.name ?? "");
+  const [draftAge, setDraftAge] = useState<string>(
+    userProfile?.age ? String(userProfile.age) : ""
+  );
+  const [draftGender, setDraftGender] = useState<UserGender | null>(
+    userProfile?.gender ??
+      (stylePreference === "male" || stylePreference === "female" ? stylePreference : null)
+  );
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileHighlight, setProfileHighlight] = useState(false);
+
+  useEffect(() => {
+    if (userProfile) {
+      setDraftName((prev) => prev || userProfile.name);
+      setDraftAge((prev) => prev || String(userProfile.age));
+      setDraftGender((prev) => prev ?? userProfile.gender);
+    }
+  }, [userProfile]);
+
+  const parsedDraftAge = Number(normalizeDigits(draftAge).trim());
+  const isDraftChild = Number.isFinite(parsedDraftAge) && parsedDraftAge >= 2 && parsedDraftAge < 14;
+  const activeProfileIsChild = isChildUser(userProfile);
+
+  const handleGoToStep2 = useCallback(() => {
+    setOnboardingStep(2);
+    setProfileError(null);
+    globalThis.setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 60);
+  }, []);
+
+  const handleSubmitProfile = useCallback(
+    (e?: React.FormEvent) => {
+      if (e) e.preventDefault();
+      const cleanName = draftName.trim();
+      const ageNum = Number(normalizeDigits(draftAge).trim());
+      if (cleanName.length < 2) {
+        setProfileError("لطفاً نام خود را وارد کنید (حداقل ۲ حرف).");
+        nameInputRef.current?.focus();
+        return;
+      }
+      if (!Number.isFinite(ageNum) || ageNum < 2 || ageNum > 110) {
+        setProfileError("لطفاً سن معتبر بین ۲ تا ۱۱۰ سال وارد کنید.");
+        return;
+      }
+      if (draftGender !== "male" && draftGender !== "female") {
+        setProfileError("لطفاً جنسیت را انتخاب کنید تا پیشنهادها دقیقاً برای شما فیلتر شوند.");
+        return;
+      }
+      setProfileError(null);
+      setProfileHighlight(false);
+      const nextProfile: UserProfile = {
+        name: cleanName,
+        age: Math.round(ageNum),
+        gender: draftGender,
+        ...(userProfile?.phone ? { phone: userProfile.phone } : {}),
+      };
+      onUserProfileChange?.(nextProfile);
+      onStylePreferenceChange(draftGender);
+      prefetchFaceLandmarker();
+      logBehavior({
+        category: "interaction",
+        section: "اسکن دوربین",
+        action: "ثبت مشخصات پیش از اسکن",
+        details: `${nextProfile.age < 14 ? "کودک" : draftGender === "female" ? "خانم" : "آقا"} · ${nextProfile.age} سال`,
+      });
+      setOnboardingStep(3);
+    },
+    [draftAge, draftGender, draftName, onStylePreferenceChange, onUserProfileChange, userProfile?.phone]
+  );
+
+  const requireProfileOrRun = useCallback(
+    (action: () => void) => {
+      if (onUserProfileChange && !userProfile) {
+        setOnboardingStep(2);
+        setProfileError("برای فیلتر دقیق پیشنهادها، اول نام، سن و جنسیت خود را وارد کنید.");
+        setProfileHighlight(true);
+        globalThis.setTimeout(() => {
+          nameInputRef.current?.focus();
+          setProfileHighlight(false);
+        }, 900);
+        return;
+      }
+      action();
+    },
+    [onUserProfileChange, userProfile]
+  );
 
   const autoCaptureRef = useRef(autoCapture);
   const showCalipersRef = useRef(showCalipers);
@@ -889,37 +993,69 @@ export function CameraScanner({
                   )}
 
                   <h1 className="text-2xl sm:text-[28px] font-extrabold text-white leading-snug mb-1.5">
-                    اسکن دقیق فرم صورت با دوربین
+                    {userProfile
+                      ? `${userProfile.name} عزیز، آماده اسکن چهره هستید؟`
+                      : "فرم صورت و استایل اختصاصی شما در ۳۰ ثانیه"}
                   </h1>
                   <p className="text-xs sm:text-sm text-white/82 max-w-md leading-relaxed mb-4">
-                    محاسبه هندسی پیشانی، گونه‌ها و خط فک همراه با پیشنهاد عینک، مدل ریش و مدل موی اختصاصی شما.
+                    {userProfile
+                      ? activeProfileIsChild
+                        ? "پیشنهادهای ایمن و ویژه کودک (عینک سایز کوچک و مدل موی راحت) آماده فیلتر شدن است."
+                        : userProfile.gender === "female"
+                          ? "پیشنهادهای اختصاصی عینک، مدل مو، ابرو و یقه لباس برای شما آماده فیلتر شدن است."
+                          : "پیشنهادهای اختصاصی عینک، مدل ریش و مدل مو برای شما آماده فیلتر شدن است."
+                      : "اول با ۳ نکته ساده نحوه اسکن را ببینید، نام و سن و جنسیت را وارد کنید تا خروجی دقیقاً برای خودتان شخصی‌سازی شود."}
                   </p>
 
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
-                    <button
-                      type="button"
-                      onMouseEnter={() => prefetchFaceLandmarker()}
-                      onTouchStart={() => prefetchFaceLandmarker()}
-                      onClick={() => startCamera(facingMode)}
-                      disabled={uploadingPhoto || isAnalyzingExternal}
-                      className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                    >
-                      <Camera className="w-4 h-4" />
-                      <span>روشن کردن دوربین</span>
-                    </button>
+                  {onboardingStep < 3 && !userProfile ? (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
+                      <button
+                        type="button"
+                        onMouseEnter={() => prefetchFaceLandmarker()}
+                        onTouchStart={() => prefetchFaceLandmarker()}
+                        onClick={handleGoToStep2}
+                        className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        <User className="w-4 h-4" />
+                        <span>شروع · وارد کردن مشخصات</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onMouseEnter={() => prefetchFaceLandmarker()}
-                      onTouchStart={() => prefetchFaceLandmarker()}
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploadingPhoto || isAnalyzingExternal}
-                      className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                    >
-                      <ImagePlus className="w-4 h-4" />
-                      <span>انتخاب از گالری</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => requireProfileOrRun(() => fileInputRef.current?.click())}
+                        className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        <ImagePlus className="w-4 h-4" />
+                        <span>آپلود عکس</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
+                      <button
+                        type="button"
+                        onMouseEnter={() => prefetchFaceLandmarker()}
+                        onTouchStart={() => prefetchFaceLandmarker()}
+                        onClick={() => requireProfileOrRun(() => startCamera(facingMode))}
+                        disabled={uploadingPhoto || isAnalyzingExternal}
+                        className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <Camera className="w-4 h-4" />
+                        <span>روشن کردن دوربین</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onMouseEnter={() => prefetchFaceLandmarker()}
+                        onTouchStart={() => prefetchFaceLandmarker()}
+                        onClick={() => requireProfileOrRun(() => fileInputRef.current?.click())}
+                        disabled={uploadingPhoto || isAnalyzingExternal}
+                        className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <ImagePlus className="w-4 h-4" />
+                        <span>انتخاب از گالری</span>
+                      </button>
+                    </div>
+                  )}
 
                   <div className="mt-3.5 w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     {onQuickShapeSelect ? (
@@ -1067,185 +1203,491 @@ export function CameraScanner({
           )}
         </div>
 
-        {/* Right Column: Live Alignment Telemetry, Style Mode & Accuracy Tips */}
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          {/* Style preference segmented selector */}
-          <section className="atelier-card rounded-2xl p-5">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-sm font-bold text-[#161715]">
-                نوع پیشنهادهای استایل پس از تشخیص
-              </h2>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="نوع پیشنهاد استایل"
-              className="grid grid-cols-3 gap-1 p-1 bg-[#EFECE6] rounded-xl"
+        {/* Right Column: Guided 3-Step Flow (1. How to scan -> 2. Profile -> 3. Scan & Live Telemetry) */}
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          {/* Compact 3-Step Progress Switcher */}
+          {!cameraActive && (
+            <nav
+              aria-label="مراحل شروع اسکن"
+              className="atelier-card rounded-2xl p-1.5 grid grid-cols-3 gap-1"
             >
               {(
                 [
-                  { id: "neutral", label: "عمومی" },
-                  { id: "female", label: "زنانه" },
-                  { id: "male", label: "مردانه" },
+                  { step: 1, label: "۱. راهنما" },
+                  { step: 2, label: "۲. مشخصات" },
+                  { step: 3, label: "۳. اسکن" },
                 ] as const
-              ).map((opt) => {
-                const active = stylePreference === opt.id;
+              ).map((item) => {
+                const active = onboardingStep === item.step;
+                const completed =
+                  (item.step === 1 && onboardingStep > 1) ||
+                  (item.step === 2 && Boolean(userProfile));
                 return (
                   <button
-                    key={opt.id}
+                    key={item.step}
                     type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => onStylePreferenceChange(opt.id)}
-                    className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer whitespace-nowrap ${
+                    onClick={() => {
+                      if (item.step === 3 && !userProfile && onUserProfileChange) {
+                        handleGoToStep2();
+                        return;
+                      }
+                      setOnboardingStep(item.step);
+                    }}
+                    className={`min-h-[40px] rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                       active
-                        ? "bg-white text-[#161715] font-semibold shadow-xs"
-                        : "text-[#555650] hover:text-[#161715]"
+                        ? "bg-[#0F5C4D] text-white shadow-xs"
+                        : completed
+                          ? "bg-[#EDF4F2] text-[#0F5C4D] hover:bg-[#DCEBE6]"
+                          : "text-[#555650] hover:bg-[#F3F1EC]"
                     }`}
                   >
-                    {opt.label}
+                    {completed && !active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{item.label}</span>
                   </button>
                 );
               })}
-            </div>
-          </section>
+            </nav>
+          )}
 
-          {/* Live Precision Alignment Checklist */}
-          <section className="atelier-card rounded-2xl p-5">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="text-sm font-bold text-[#161715]">
-                کنترل دقت اندازه‌گیری
-              </h2>
-              <span
-                className={`text-xs font-medium inline-flex items-center gap-1.5 ${
-                  cameraActive && alignment.allReady ? "text-[#0F5C4D]" : "text-[#75766F]"
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    cameraActive
-                      ? alignment.allReady
-                        ? "bg-[#0F5C4D]"
-                        : "bg-[#A87F43]"
-                      : "bg-[#C9C5BC]"
-                  }`}
-                />
-                {cameraActive
-                  ? alignment.allReady
-                    ? "آماده ثبت"
-                    : "در حال تنظیم"
-                  : "منتظر دوربین"}
-              </span>
-            </div>
-
-            <div className="divide-y divide-[#ECE9E2]">
-              {alignmentChecks.map((item) => (
-                <div
-                  key={item.key}
-                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                        item.ok
-                          ? "bg-[#0F5C4D] text-white"
-                          : "bg-[#EFECE6] text-[#8E9189]"
-                      }`}
-                    >
-                      <Check className="w-3 h-3 stroke-[2.5]" />
-                    </span>
-                    <span className="text-sm text-[#2D2F2B]">{item.label}</span>
-                  </div>
-                  <span className="text-xs font-mono tabular-nums text-[#555650]">
-                    {item.value}
-                  </span>
+          {/* STEP 1: Explain how to scan to first-time visitors */}
+          {!cameraActive && onboardingStep === 1 && (
+            <section className="atelier-card rounded-2xl p-5 sm:p-6 space-y-5 animate-atelier-in">
+              <div>
+                <div className="text-xs font-semibold text-[#A87F43] mb-1">
+                  قدم اول · آشنایی سریع
                 </div>
-              ))}
-            </div>
-
-            {/* Live geometric proportion readout when tracking */}
-            {liveRatios && (
-              <div className="mt-5 pt-4 border-t border-[#ECE9E2]">
-                <div className="text-xs font-medium text-[#75766F] mb-3">
-                  قرائت زنده تناسبات هندسی چهره
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
-                    <div className="text-xs text-[#75766F] mb-1">نسبت طول به عرض</div>
-                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
-                      {formatFaNumber(liveRatios.lengthToWidth, 2)}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
-                    <div className="text-xs text-[#75766F] mb-1">زاویه استخوان فک</div>
-                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
-                      {formatFaNumber(liveRatios.jawAngle, 0)}°
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
-                    <div className="text-xs text-[#75766F] mb-1">پیشانی به گونه</div>
-                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
-                      {formatFaNumber(liveRatios.foreheadToCheek * 100, 0)}٪
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
-                    <div className="text-xs text-[#75766F] mb-1">فک به گونه</div>
-                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
-                      {formatFaNumber(liveRatios.jawToCheek * 100, 0)}٪
-                    </div>
-                  </div>
-                </div>
+                <h2 className="text-lg font-extrabold text-[#161715] leading-snug">
+                  اسکن چهره در رخ‌سنج چطور کار می‌کند؟
+                </h2>
+                <p className="text-xs sm:text-sm text-[#555650] leading-relaxed mt-1.5">
+                  قبل از روشن کردن دوربین، فقط این ۳ نکته ساده را رعایت کنید تا نتیجه دقیقاً با فرم صورت شما هماهنگ شود:
+                </p>
               </div>
-            )}
-          </section>
 
-          {/* Practical accuracy protocol */}
-          <section className="atelier-card rounded-2xl p-5">
-            <h2 className="text-sm font-bold text-[#161715] mb-3.5">
-              سه نکته برای حداکثر دقت تشخیص
-            </h2>
-            <ol className="space-y-3 text-sm text-[#4A4C47] leading-relaxed">
-              <li className="flex items-start gap-2.5">
-                <span className="text-xs font-mono tabular-nums font-semibold text-[#A87F43] mt-1 shrink-0">
-                  ۰۱.
-                </span>
-                <span>
-                  موها را از روی پیشانی و شقیقه‌ها کنار بزنید تا خط رویش مو کاملاً دیده شود.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="text-xs font-mono tabular-nums font-semibold text-[#A87F43] mt-1 shrink-0">
-                  ۰۲.
-                </span>
-                <span>
-                  گوشی را در فاصله حدود ۷۰ سانتی‌متری و هم‌سطح چشم‌ها نگه دارید تا لنز واید تصویر را کشیده نکند.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="text-xs font-mono tabular-nums font-semibold text-[#A87F43] mt-1 shrink-0">
-                  ۰۳.
-                </span>
-                <span>
-                  با حالت چهره خنثی و در نور طبیعی مستقیم روبه‌روی دوربین قرار بگیرید.
-                </span>
-              </li>
-            </ol>
+              <ol className="space-y-3">
+                <li className="flex items-start gap-3 p-3 rounded-xl bg-[#F6F5F1]">
+                  <span className="w-7 h-7 rounded-lg bg-white border border-[#E4E0D8] text-xs font-bold text-[#0F5C4D] flex items-center justify-center shrink-0">
+                    ۰۱
+                  </span>
+                  <div className="text-xs sm:text-sm leading-relaxed">
+                    <div className="font-bold text-[#161715]">نگاه مستقیم و نور طبیعی</div>
+                    <div className="text-[#555650] text-xs">
+                      روبه‌روی پنجره یا نور مستقیم بایستید و گوشی را هم‌سطح چشم نگه دارید.
+                    </div>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3 p-3 rounded-xl bg-[#F6F5F1]">
+                  <span className="w-7 h-7 rounded-lg bg-white border border-[#E4E0D8] text-xs font-bold text-[#0F5C4D] flex items-center justify-center shrink-0">
+                    ۰۲
+                  </span>
+                  <div className="text-xs sm:text-sm leading-relaxed">
+                    <div className="font-bold text-[#161715]">کنار زدن مو از پیشانی</div>
+                    <div className="text-[#555650] text-xs">
+                      عینک یا چتری را کنار بزنید تا پیشانی، گونه‌ها و خط فک کامل دیده شوند.
+                    </div>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3 p-3 rounded-xl bg-[#F6F5F1]">
+                  <span className="w-7 h-7 rounded-lg bg-white border border-[#E4E0D8] text-xs font-bold text-[#0F5C4D] flex items-center justify-center shrink-0">
+                    ۰۳
+                  </span>
+                  <div className="text-xs sm:text-sm leading-relaxed">
+                    <div className="font-bold text-[#161715]">دریافت ۳ پیشنهاد مخصوص شما</div>
+                    <div className="text-[#555650] text-xs">
+                      در قدم بعد نام، سن و جنسیت را می‌گیریم تا عینک، مدل مو و ریش فقط برای خودتان فیلتر شود.
+                    </div>
+                  </div>
+                </li>
+              </ol>
 
-            {cameraActive && (
-              <div className="mt-4 pt-4 border-t border-[#ECE9E2] flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#555650]">
-                  <Sun className="w-3.5 h-3.5 text-[#A87F43]" />
-                  <span>می‌توانید هر زمان دکمه ثبت را دستی بزنید</span>
-                </span>
+              <div className="space-y-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={stopCamera}
-                  className="min-h-[40px] px-2 text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer whitespace-nowrap"
+                  onMouseEnter={() => prefetchFaceLandmarker()}
+                  onClick={handleGoToStep2}
+                  className="w-full min-h-[48px] px-5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.99] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
                 >
-                  بستن دوربین
+                  <span>فهمیدم · وارد کردن مشخصات</span>
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                {userProfile && (
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingStep(3)}
+                    className="w-full min-h-[40px] rounded-xl text-xs font-semibold text-[#0F5C4D] hover:bg-[#EDF4F2] transition-colors cursor-pointer"
+                  >
+                    ادامه با پروفایل «{userProfile.name}»
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* STEP 2: Personal profile form (Name, Age, Gender) */}
+          {!cameraActive && onboardingStep === 2 && (
+            <section
+              className={`atelier-card rounded-2xl p-5 sm:p-6 space-y-4 animate-atelier-in transition-shadow ${
+                profileHighlight ? "ring-2 ring-[#0F5C4D]" : ""
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#A87F43] mb-1">
+                    قدم دوم · شخصی‌سازی خروجی
+                  </div>
+                  <h2 className="text-lg font-extrabold text-[#161715]">
+                    این تحلیل برای چه کسی انجام می‌شود؟
+                  </h2>
+                  <p className="text-xs text-[#555650] mt-1 leading-relaxed">
+                    پیشنهادها دقیقاً بر اساس نام، سن و جنسیت شما چیده می‌شوند تا هیچ پیشنهاد بی‌ربطی نمایش داده نشود.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOnboardingStep(1)}
+                  className="shrink-0 min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#555650] hover:bg-[#F3F1EC] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>راهنما</span>
                 </button>
               </div>
-            )}
-          </section>
+
+              <form onSubmit={handleSubmitProfile} className="space-y-4" noValidate>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="rokhsanj-name"
+                      className="block text-xs font-bold text-[#2D2F2B] mb-1.5"
+                    >
+                      نام
+                    </label>
+                    <input
+                      ref={nameInputRef}
+                      id="rokhsanj-name"
+                      type="text"
+                      value={draftName}
+                      onChange={(e) => {
+                        setDraftName(e.target.value);
+                        if (profileError) setProfileError(null);
+                      }}
+                      placeholder="مثلاً علی یا سارا"
+                      autoComplete="given-name"
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#FBFBF9] border border-[#DFDBD2] focus:border-[#0F5C4D] focus:ring-2 focus:ring-[#0F5C4D]/15 text-sm text-[#161715] outline-none transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="rokhsanj-age"
+                      className="block text-xs font-bold text-[#2D2F2B] mb-1.5"
+                    >
+                      سن
+                    </label>
+                    <input
+                      id="rokhsanj-age"
+                      type="text"
+                      inputMode="numeric"
+                      value={draftAge}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^0-9۰-۹٠-٩]/g, "").slice(0, 3);
+                        setDraftAge(raw);
+                        if (profileError) setProfileError(null);
+                      }}
+                      placeholder="مثلاً ۲۶"
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#FBFBF9] border border-[#DFDBD2] focus:border-[#0F5C4D] focus:ring-2 focus:ring-[#0F5C4D]/15 text-sm tabular-nums text-[#161715] outline-none transition-all"
+                    />
+                  </div>
+                </div>
+
+                {isDraftChild && (
+                  <div className="p-3 rounded-xl bg-[#EDF4F2] border border-[#CBE0D9] text-xs text-[#0F5C4D] leading-relaxed flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>حالت ویژه کودک فعال می‌شود:</strong> فقط عینک‌های سبک و ایمن سایز کوچک (۴۰ تا ۴۶ میلی‌متر) و مدل موی راحت کودکانه نمایش داده می‌شود.
+                    </span>
+                  </div>
+                )}
+
+                <div>
+                  <span className="block text-xs font-bold text-[#2D2F2B] mb-2">
+                    جنسیت (برای فیلتر دقیق پیشنهادها)
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="انتخاب جنسیت"
+                    className="grid grid-cols-2 gap-2.5"
+                  >
+                    {(
+                      [
+                        {
+                          id: "male",
+                          label: "آقا",
+                          desc: isDraftChild
+                            ? "عینک ایمن · موی کودک"
+                            : "عینک · ریش · مو",
+                        },
+                        {
+                          id: "female",
+                          label: "خانم",
+                          desc: isDraftChild
+                            ? "عینک ایمن · موی کودک"
+                            : "عینک · مو · ابرو و یقه",
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = draftGender === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setDraftGender(opt.id);
+                            if (profileError) setProfileError(null);
+                          }}
+                          className={`p-3.5 rounded-xl border text-right transition-all cursor-pointer flex flex-col gap-0.5 ${
+                            active
+                              ? "bg-[#EDF4F2] border-[#0F5C4D] ring-1 ring-[#0F5C4D]"
+                              : "bg-[#FBFBF9] border-[#E4E0D8] hover:border-[#C9C5BC]"
+                          }`}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-extrabold text-[#161715]">
+                              {opt.label}
+                            </span>
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                active
+                                  ? "bg-[#0F5C4D] border-[#0F5C4D] text-white"
+                                  : "border-[#C9C5BC]"
+                              }`}
+                            >
+                              {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-[#555650]">{opt.desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {profileError && (
+                  <div
+                    role="alert"
+                    className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-medium text-[#991B1B]"
+                  >
+                    {profileError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full min-h-[48px] px-5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.99] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                >
+                  <span>تأیید و رفتن به اسکن چهره</span>
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              </form>
+            </section>
+          )}
+
+          {/* STEP 3: Active Profile Summary & Scan Actions (always visible when cameraActive) */}
+          {(cameraActive || onboardingStep === 3) && (
+            <>
+              {userProfile && (
+                <section className="atelier-card rounded-2xl p-4 flex items-center justify-between gap-3 animate-atelier-in">
+                  <div className="min-w-0 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#EDF4F2] text-[#0F5C4D] flex items-center justify-center font-extrabold text-sm shrink-0">
+                      {userProfile.name.slice(0, 1)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-[#161715] truncate">
+                        {userProfile.name}
+                      </div>
+                      <div className="text-xs text-[#555650] flex items-center gap-1.5">
+                        <span className="font-semibold text-[#0F5C4D]">
+                          {activeProfileIsChild
+                            ? "کودک"
+                            : userProfile.gender === "female"
+                              ? "خانم"
+                              : "آقا"}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{formatFaNumber(userProfile.age)} سال</span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (cameraActive) stopCamera();
+                      handleGoToStep2();
+                    }}
+                    className="shrink-0 min-h-[38px] px-3 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-xs font-semibold text-[#2D2F2B] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>ویرایش</span>
+                  </button>
+                </section>
+              )}
+
+              {!cameraActive && (
+                <section className="atelier-card rounded-2xl p-5 space-y-3.5 animate-atelier-in">
+                  <div>
+                    <div className="text-xs font-semibold text-[#0F5C4D] mb-1">
+                      قدم سوم · ثبت تصویر چهره
+                    </div>
+                    <h2 className="text-base font-extrabold text-[#161715]">
+                      همه‌چیز برای اسکن اختصاصی آماده است
+                    </h2>
+                    <p className="text-xs text-[#555650] mt-1 leading-relaxed">
+                      دوربین را روشن کنید یا یک عکس تمام‌رخ از گالری انتخاب کنید (پشتیبانی از کشیدن و رها کردن یا Ctrl+V).
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onMouseEnter={() => prefetchFaceLandmarker()}
+                      onClick={() => startCamera(facingMode)}
+                      disabled={uploadingPhoto || isAnalyzingExternal}
+                      className="min-h-[46px] px-4 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>شروع با دوربین</span>
+                    </button>
+                    <button
+                      type="button"
+                      onMouseEnter={() => prefetchFaceLandmarker()}
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingPhoto || isAnalyzingExternal}
+                      className="min-h-[46px] px-4 rounded-xl bg-[#F3F1EC] hover:bg-[#E7E3DA] text-[#161715] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                      <span>انتخاب از گالری</span>
+                    </button>
+                  </div>
+
+                  {onQuickShapeSelect && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickModalOpen(true)}
+                      className="w-full min-h-[38px] rounded-xl text-xs font-semibold text-[#0F5C4D] hover:bg-[#EDF4F2] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>الان عکس ندارید؟ انتخاب سریع فرم صورت در ۱۰ ثانیه</span>
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {/* Live Precision Alignment Checklist */}
+              <section className="atelier-card rounded-2xl p-5">
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <h2 className="text-sm font-bold text-[#161715]">
+                    کنترل دقت اندازه‌گیری
+                  </h2>
+                  <span
+                    className={`text-xs font-medium inline-flex items-center gap-1.5 ${
+                      cameraActive && alignment.allReady ? "text-[#0F5C4D]" : "text-[#75766F]"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        cameraActive
+                          ? alignment.allReady
+                            ? "bg-[#0F5C4D]"
+                            : "bg-[#A87F43]"
+                          : "bg-[#C9C5BC]"
+                      }`}
+                    />
+                    {cameraActive
+                      ? alignment.allReady
+                        ? "آماده ثبت"
+                        : "در حال تنظیم"
+                      : "منتظر دوربین"}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#ECE9E2]">
+                  {alignmentChecks.map((item) => (
+                    <div
+                      key={item.key}
+                      className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            item.ok
+                              ? "bg-[#0F5C4D] text-white"
+                              : "bg-[#EFECE6] text-[#8E9189]"
+                          }`}
+                        >
+                          <Check className="w-3 h-3 stroke-[2.5]" />
+                        </span>
+                        <span className="text-sm text-[#2D2F2B]">{item.label}</span>
+                      </div>
+                      <span className="text-xs font-mono tabular-nums text-[#555650]">
+                        {item.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Live geometric proportion readout when tracking */}
+                {liveRatios && (
+                  <div className="mt-5 pt-4 border-t border-[#ECE9E2]">
+                    <div className="text-xs font-medium text-[#75766F] mb-3">
+                      قرائت زنده تناسبات هندسی چهره
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                        <div className="text-xs text-[#75766F] mb-1">نسبت طول به عرض</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                          {formatFaNumber(liveRatios.lengthToWidth, 2)}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                        <div className="text-xs text-[#75766F] mb-1">زاویه استخوان فک</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                          {formatFaNumber(liveRatios.jawAngle, 0)}°
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                        <div className="text-xs text-[#75766F] mb-1">پیشانی به گونه</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                          {formatFaNumber(liveRatios.foreheadToCheek * 100, 0)}٪
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                        <div className="text-xs text-[#75766F] mb-1">فک به گونه</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                          {formatFaNumber(liveRatios.jawToCheek * 100, 0)}٪
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {cameraActive && (
+                  <div className="mt-4 pt-4 border-t border-[#ECE9E2] flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#555650]">
+                      <Sun className="w-3.5 h-3.5 text-[#A87F43]" />
+                      <span>ثبت دستی هم همیشه فعال است</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={stopCamera}
+                      className="min-h-[38px] px-2 text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      بستن دوربین
+                    </button>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
 
           {!cameraActive && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#75766F] px-1">
@@ -1263,14 +1705,16 @@ export function CameraScanner({
                   فک
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => startCamera(facingMode)}
-                className="min-h-[36px] px-2 inline-flex items-center gap-1 font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>راه‌اندازی سریع</span>
-              </button>
+              {onboardingStep === 3 && (
+                <button
+                  type="button"
+                  onClick={() => startCamera(facingMode)}
+                  className="min-h-[36px] px-2 inline-flex items-center gap-1 font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>راه‌اندازی سریع</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1334,7 +1778,8 @@ export function CameraScanner({
       {onQuickShapeSelect && (
         <QuickShapeModal
           open={quickModalOpen}
-          initialStyle={stylePreference}
+          initialStyle={userProfile?.gender ?? stylePreference}
+          skipStyleStep={Boolean(userProfile)}
           onClose={() => setQuickModalOpen(false)}
           onComplete={(shapeId, pref) => {
             setQuickModalOpen(false);

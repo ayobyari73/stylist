@@ -75,6 +75,82 @@ function recordAiDiagnostic(event: Omit<AiDiagnosticEvent, "timestamp">) {
   }
 }
 
+interface SavedLeadEntry {
+  id: string;
+  createdAt: string;
+  phone: string;
+  name: string;
+  age: number | null;
+  gender: "male" | "female" | "child" | "unknown";
+  faceShape: string;
+  confidence: number | null;
+  source: "scan" | "manual";
+}
+
+interface SavedFeedbackEntry {
+  id: string;
+  createdAt: string;
+  rating: number | null;
+  message: string;
+  name: string;
+  phone: string;
+  faceShape: string;
+}
+
+const DATA_DIR = path.resolve(__dirname, "data");
+const LEADS_FILE = path.join(DATA_DIR, "leads.json");
+const FEEDBACK_FILE = path.join(DATA_DIR, "feedback.json");
+
+function loadJsonArrayFile<T>(filePath: string): T[] {
+  try {
+    if (!fs.existsSync(filePath)) return [];
+    const raw = fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveJsonArrayFile<T>(filePath: string, data: T[]): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+  } catch (err) {
+    console.warn("Could not persist data file:", filePath, err);
+  }
+}
+
+const savedLeads: SavedLeadEntry[] = loadJsonArrayFile<SavedLeadEntry>(LEADS_FILE);
+const savedFeedback: SavedFeedbackEntry[] = loadJsonArrayFile<SavedFeedbackEntry>(FEEDBACK_FILE);
+const publicPostRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkPublicPostLimit(key: string, maxPerTenMin = 20): boolean {
+  const now = Date.now();
+  const entry = publicPostRateMap.get(key);
+  if (!entry || entry.resetAt < now) {
+    publicPostRateMap.set(key, { count: 1, resetAt: now + 10 * 60_000 });
+    return true;
+  }
+  if (entry.count >= maxPerTenMin) return false;
+  entry.count += 1;
+  return true;
+}
+
+function normalizeServerPhone(input: string): string {
+  const latin = input
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[\s\-().]/g, "");
+  if (latin.startsWith("+98")) return `0${latin.slice(3)}`;
+  if (latin.startsWith("0098")) return `0${latin.slice(4)}`;
+  if (latin.startsWith("98") && latin.length === 12) return `0${latin.slice(2)}`;
+  if (latin.startsWith("9") && latin.length === 10) return `0${latin}`;
+  return latin;
+}
+
 function getGeminiBaseUrlInfo(): {
   status: "unset" | "valid" | "invalid";
   url?: string;
@@ -807,7 +883,7 @@ async function startServer() {
   // High-precision hybrid facial shape analysis endpoint
   app.post("/api/analyze-face", async (req, res) => {
     try {
-      const { imageBase64, mimeType, metrics, stylePreference } = req.body ?? {};
+      const { imageBase64, mimeType, metrics, stylePreference, userProfile } = req.body ?? {};
 
       if (typeof imageBase64 !== "string" || imageBase64.length < 100 || imageBase64.length > 5_500_000) {
         res.status(400).json({ error: "تصویر ارسال‌شده نامعتبر یا بیش از حد بزرگ است." });
@@ -818,10 +894,25 @@ async function startServer() {
         typeof mimeType === "string" && VALID_MIMES.has(mimeType)
           ? mimeType
           : "image/jpeg";
+      const safeName =
+        typeof userProfile?.name === "string"
+          ? userProfile.name.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 40)
+          : "";
+      const safeAge =
+        typeof userProfile?.age === "number" && Number.isFinite(userProfile.age) && userProfile.age >= 2 && userProfile.age <= 110
+          ? Math.round(userProfile.age)
+          : null;
+      const safeGender =
+        userProfile?.gender === "male" || userProfile?.gender === "female"
+          ? userProfile.gender
+          : null;
+      const isChild = safeAge !== null && safeAge < 14;
+
       const safePref =
-        typeof stylePreference === "string" && VALID_PREFS.has(stylePreference)
+        safeGender ??
+        (typeof stylePreference === "string" && VALID_PREFS.has(stylePreference)
           ? stylePreference
-          : "neutral";
+          : "neutral");
 
       const ai = createGeminiClient();
 
@@ -839,14 +930,20 @@ async function startServer() {
 - زاویه سر: افقی ${Number(metrics.pose?.yawDeg ?? 0).toFixed(1)}°، کجی ${Number(metrics.pose?.rollDeg ?? 0).toFixed(1)}°`
           : "اندازه‌گیری‌های لندمارک در دسترس نیست؛ لطفاً تحلیل را کاملاً دقیق از روی تصویر چهره انجام دهید.";
 
-      const prefLabel =
-        safePref === "male"
+      const profileContext =
+        safeName || safeAge !== null || safeGender
+          ? `\nمشخصات اعلام‌شده کاربر: ${safeName ? `نام: ${safeName}، ` : ""}${safeAge !== null ? `سن: ${safeAge} سال` : ""}${isChild ? " (کودک/نوجوان زیر ۱۴ سال)" : ""}، مخاطب: ${safeGender === "female" ? "خانم" : safeGender === "male" ? "آقا" : "عمومی"}.`
+          : "";
+
+      const prefLabel = isChild
+        ? "پیشنهادهای مخصوص کودک (فریم عینک سبک، ایمن و سایز کوچک ۴۰ تا ۴۶ میلی‌متر، مدل موی ساده و مناسب سن کودک — به‌هیچ‌وجه ریش یا آرایش/کانتورینگ پیشنهاد ندهید)"
+        : safePref === "male"
           ? "پیشنهادهای استایل مردانه (مدل مو، فرم ریش و سبیل، عینک، یقه لباس)"
           : safePref === "female"
-          ? "پیشنهادهای استایل زنانه (مدل مو، کانتورینگ و ابرو و گوشواره، عینک، یقه لباس)"
-          : "پیشنهادهای استایل عمومی (مدل مو، عینک، تعادل‌بخشی بصری، یقه لباس)";
+            ? "پیشنهادهای استایل زنانه (مدل مو، ابرو و گوشواره، عینک، یقه لباس — به‌هیچ‌وجه ریش پیشنهاد ندهید)"
+            : "پیشنهادهای استایل عمومی (مدل مو، عینک، تعادل‌بخشی بصری، یقه لباس)";
 
-      const systemInstruction = `شما متخصص برجسته آنتروپومتری چهره، طراحی ریش و انتخاب فریم عینک هستید.
+      const systemInstruction = `شما متخصص برجسته آنتروپومتری چهره، طراحی استایل و انتخاب فریم عینک هستید.
 وظیفه شما تشخیص دقیق فرم صورت کاربر از میان ۷ فرم استاندارد زیر و ارائه خروجی JSON کوتاه، دقیق و کاربردی به فارسی روان است:
 1. oval (بیضی): طول ~۱.۳۵ تا ۱.۵۵ برابر عرض، گونه کمی پهن‌تر از پیشانی و فک، فک نرم.
 2. round (گرد): نسبت طول به عرض ~۱.۰ تا ۱.۲۵، گونه پهن‌ترین، زوایای نرم و چانه گرد.
@@ -859,10 +956,10 @@ async function startServer() {
 قوانین دقت و ایجاز:
 - خط رویش واقعی مو، برجستگی استخوان گونه، بافت فک و زاویه سر را با اعداد لندمارک تلفیق کنید.
 - برای هر ۷ فرم امتیاز شباهت ۰ تا ۱۰۰ بدهید به‌طوری که primaryShape بالاترین امتیاز را داشته باشد.
-- متن‌ها را کوتاه، دقیق و علمی بنویسید (بدون انگلیسی به جز شناسه‌ها).
+- متن‌ها را کوتاه، صمیمی، دقیق و علمی بنویسید (بدون انگلیسی به جز شناسه‌ها).${profileContext}
 - بخش styling مطابق ترجیح کاربر: ${prefLabel}.
-- بخش beardGuide: دقیقاً ۳ مدل ریش برتر با styleKey معتبر از بین [${VALID_BEARD_KEYS.join(", ")}]، اندازه اصلاح میلی‌متری و خط گونه/گردن، ۲ مدل نامناسب، و یک جمله کوتاه برای آرایشگر.
-- بخش glassesGuide: دقیقاً ۳ فریم برتر (usageType یکی از «طبی»، «آفتابی»، «طبی و آفتابی») با frameKey معتبر از بین [${VALID_FRAME_KEYS.join(", ")}]، دلیل و نکته سایز عدسی/پل بینی، ۲ فریم نامناسب، و یک جمله کوتاه برای عینک‌سازی.`;
+- بخش beardGuide: فقط برای آقایان بزرگسال مدل ریش دقیق با styleKey معتبر از بین [${VALID_BEARD_KEYS.join(", ")}] بنویسید؛ برای خانم‌ها و کودکان آرایه‌ها را خالی بگذارید.
+- بخش glassesGuide: دقیقاً ۳ فریم برتر (usageType یکی از «طبی»، «آفتابی»، «طبی و آفتابی») با frameKey معتبر از بین [${VALID_FRAME_KEYS.join(", ")}]، دلیل دقیق یک‌جمله‌ای و نکته سایز عدسی/پل بینی، ۲ فریم نامناسب، و یک جمله کوتاه برای عینک‌سازی.`;
 
       const response = await callWithFallback((model, abortSignal) =>
         ai.models.generateContent({
@@ -1211,6 +1308,113 @@ async function startServer() {
     res.status(204).end();
   });
 
+  // Public endpoint to save user's result with their phone number (persisted to disk)
+  app.post("/api/leads", (req, res) => {
+    const ipKey = `lead:${getClientIpKey(req)}`;
+    if (!checkPublicPostLimit(ipKey, 25)) {
+      res.status(429).json({ error: "درخواست‌های شما بیش از حد مجاز بوده است. کمی بعد دوباره تلاش کنید." });
+      return;
+    }
+
+    const rawPhone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+    const phone = normalizeServerPhone(rawPhone);
+    if (!/^09\d{9}$/.test(phone) && !/^\+?\d{8,15}$/.test(phone)) {
+      res.status(400).json({ error: "لطفاً یک شماره تلفن معتبر وارد کنید (مثال: ۰۹۱۲۳۴۵۶۷۸۹)." });
+      return;
+    }
+
+    const name =
+      typeof req.body?.name === "string"
+        ? sanitizeSecretText(req.body.name).slice(0, 60)
+        : "";
+    const ageNum =
+      typeof req.body?.age === "number" && Number.isFinite(req.body.age) && req.body.age >= 2 && req.body.age <= 110
+        ? Math.round(req.body.age)
+        : null;
+    const rawGender = typeof req.body?.gender === "string" ? req.body.gender : "";
+    const gender: SavedLeadEntry["gender"] =
+      ageNum !== null && ageNum < 14
+        ? "child"
+        : rawGender === "male" || rawGender === "female"
+          ? rawGender
+          : "unknown";
+    const faceShape =
+      typeof req.body?.faceShape === "string" && (VALID_SHAPES as readonly string[]).includes(req.body.faceShape)
+        ? req.body.faceShape
+        : "unknown";
+    const confidence =
+      typeof req.body?.confidence === "number" && Number.isFinite(req.body.confidence)
+        ? Math.max(0, Math.min(100, Math.round(req.body.confidence)))
+        : null;
+    const source: "scan" | "manual" =
+      req.body?.source === "manual" || req.body?.source === "quick_shape" ? "manual" : "scan";
+
+    // Deduplicate same phone + same shape within recent entries by updating cleanly
+    const existingIdx = savedLeads.findIndex((l) => l.phone === phone);
+    const entry: SavedLeadEntry = {
+      id: existingIdx >= 0 ? savedLeads[existingIdx].id : `lead_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+      createdAt: new Date().toISOString(),
+      phone,
+      name: name || (existingIdx >= 0 ? savedLeads[existingIdx].name : ""),
+      age: ageNum ?? (existingIdx >= 0 ? savedLeads[existingIdx].age : null),
+      gender: gender !== "unknown" ? gender : existingIdx >= 0 ? savedLeads[existingIdx].gender : "unknown",
+      faceShape: faceShape !== "unknown" ? faceShape : existingIdx >= 0 ? savedLeads[existingIdx].faceShape : "unknown",
+      confidence,
+      source,
+    };
+
+    if (existingIdx >= 0) {
+      savedLeads.splice(existingIdx, 1);
+    }
+    savedLeads.unshift(entry);
+    if (savedLeads.length > 5000) savedLeads.length = 5000;
+    saveJsonArrayFile(LEADS_FILE, savedLeads);
+
+    res.json({ ok: true, lead: entry });
+  });
+
+  // Public endpoint to save user feedback & suggestions (persisted to disk)
+  app.post("/api/feedback", (req, res) => {
+    const ipKey = `fb:${getClientIpKey(req)}`;
+    if (!checkPublicPostLimit(ipKey, 15)) {
+      res.status(429).json({ error: "تعداد ارسال نظر بیش از حد مجاز است. لطفاً کمی بعد تلاش کنید." });
+      return;
+    }
+
+    const message =
+      typeof req.body?.message === "string"
+        ? req.body.message.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, 800)
+        : "";
+    const rating =
+      typeof req.body?.rating === "number" && Number.isFinite(req.body.rating) && req.body.rating >= 1 && req.body.rating <= 5
+        ? Math.round(req.body.rating)
+        : null;
+
+    if (!message && rating === null) {
+      res.status(400).json({ error: "لطفاً امتیاز یا متن نظر خود را وارد کنید." });
+      return;
+    }
+
+    const entry: SavedFeedbackEntry = {
+      id: `fb_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+      createdAt: new Date().toISOString(),
+      rating,
+      message,
+      name: typeof req.body?.name === "string" ? sanitizeSecretText(req.body.name).slice(0, 60) : "",
+      phone: typeof req.body?.phone === "string" ? normalizeServerPhone(req.body.phone).slice(0, 20) : "",
+      faceShape:
+        typeof req.body?.faceShape === "string" && (VALID_SHAPES as readonly string[]).includes(req.body.faceShape)
+          ? req.body.faceShape
+          : "unknown",
+    };
+
+    savedFeedback.unshift(entry);
+    if (savedFeedback.length > 2000) savedFeedback.length = 2000;
+    saveJsonArrayFile(FEEDBACK_FILE, savedFeedback);
+
+    res.json({ ok: true, id: entry.id });
+  });
+
   // Strictly admin-protected behavior logs endpoint
   app.get("/api/admin/logs", (req, res) => {
     const auth = verifyAdminBearerToken(req.headers.authorization);
@@ -1222,6 +1426,8 @@ async function startServer() {
       logs: serverBehaviorLogs,
       total: serverBehaviorLogs.length,
       mobileInstallCount: installedPwaDevices.size,
+      leadCount: savedLeads.length,
+      feedbackCount: savedFeedback.length,
       aiStatus: {
         configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
         customBaseUrl: getGeminiBaseUrlInfo().status === "valid",
@@ -1231,6 +1437,34 @@ async function startServer() {
         recentEvents: recentAiEvents,
       },
     });
+  });
+
+  // Strictly admin-protected leads & feedback endpoint
+  app.get("/api/admin/leads", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز؛ فقط ادمین مجاز به مشاهده شماره‌ها است." });
+      return;
+    }
+    res.json({
+      leads: savedLeads,
+      feedback: savedFeedback,
+    });
+  });
+
+  app.delete("/api/admin/leads/:id", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز." });
+      return;
+    }
+    const targetId = String(req.params.id || "");
+    const idx = savedLeads.findIndex((item) => item.id === targetId);
+    if (idx >= 0) {
+      savedLeads.splice(idx, 1);
+      saveJsonArrayFile(LEADS_FILE, savedLeads);
+    }
+    res.json({ ok: true });
   });
 
   // Strictly admin-protected log purge endpoint

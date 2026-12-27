@@ -9,6 +9,19 @@ export type FaceShapeId =
 
 export type StylePreference = "neutral" | "female" | "male";
 
+export type UserGender = "male" | "female";
+
+export interface UserProfile {
+  name: string;
+  age: number;
+  gender: UserGender;
+  phone?: string;
+}
+
+export function isChildUser(profile: UserProfile | null | undefined): boolean {
+  return Boolean(profile && profile.age > 0 && profile.age < 14);
+}
+
 export interface NormalizedPoint {
   x: number;
   y: number;

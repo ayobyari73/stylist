@@ -1,13 +1,21 @@
 import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
-import { FaceShapeId, StylePreference } from "../types/face";
+import { FaceShapeId, StylePreference, UserProfile, isChildUser } from "../types/face";
+
+export interface StyleCardStepItem {
+  badge: string;
+  title: string;
+  fact: string;
+}
 
 export interface StyleCardPayload {
   shapeId: FaceShapeId;
   confidence: number;
   stylePreference: StylePreference;
-  topGlassesName: string;
+  userProfile?: UserProfile | null;
+  steps?: StyleCardStepItem[];
+  topGlassesName?: string;
   topGlassesTip?: string;
-  topHairName: string;
+  topHairName?: string;
   topBeardName?: string;
   lengthToWidthRatio?: number;
   jawAngleDeg?: number;
@@ -73,11 +81,9 @@ function wrapRtlText(
   return currentY;
 }
 
-/**
- * Renders a crisp high-resolution RTL Persian summary card PNG client-side
- * that users can save to their gallery and show directly to a barber or optician.
- */
-export async function downloadPersonalStyleCard(payload: StyleCardPayload): Promise<void> {
+export async function renderPersonalStyleCardCanvas(
+  payload: StyleCardPayload
+): Promise<HTMLCanvasElement> {
   if (typeof document !== "undefined" && document.fonts?.ready) {
     await document.fonts.ready;
   }
@@ -88,26 +94,32 @@ export async function downloadPersonalStyleCard(payload: StyleCardPayload): Prom
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  if (!ctx) {
+    throw new Error("CANVAS_UNAVAILABLE");
+  }
 
   const fontSans = `"Vazirmatn", system-ui, -apple-system, sans-serif`;
   const shapeMeta = FACE_SHAPES[payload.shapeId];
-  const styleLabel =
-    payload.stylePreference === "male"
-      ? "مردانه"
-      : payload.stylePreference === "female"
-        ? "زنانه"
-        : "عمومی";
+  const isChild = isChildUser(payload.userProfile);
+  const audienceLabel = isChild
+    ? `کودک${payload.userProfile?.age ? ` · ${formatFaNumber(payload.userProfile.age)} سال` : ""}`
+    : payload.userProfile?.gender === "female"
+      ? `خانم${payload.userProfile.age ? ` · ${formatFaNumber(payload.userProfile.age)} سال` : ""}`
+      : payload.userProfile?.gender === "male"
+        ? `آقا${payload.userProfile.age ? ` · ${formatFaNumber(payload.userProfile.age)} سال` : ""}`
+        : payload.stylePreference === "female"
+          ? "زنانه"
+          : payload.stylePreference === "male"
+            ? "مردانه"
+            : "عمومی";
 
-  // Canvas background (warm atelier alabaster)
+  // Canvas background
   ctx.fillStyle = "#F6F5F1";
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle emerald top band
   ctx.fillStyle = "#0F5C4D";
   ctx.fillRect(0, 0, width, 16);
 
-  // Outer card frame
   drawRoundedRect(ctx, 56, 60, width - 112, height - 120, 40);
   ctx.fillStyle = "#FFFFFF";
   ctx.fill();
@@ -115,28 +127,32 @@ export async function downloadPersonalStyleCard(payload: StyleCardPayload): Prom
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Brand header (RTL right-aligned)
+  // Header
   ctx.direction = "rtl";
   ctx.textAlign = "right";
   ctx.fillStyle = "#0F5C4D";
   ctx.font = `800 42px ${fontSans}`;
-  ctx.fillText("رخ‌سنج", width - 110, 148);
+  ctx.fillText("رخ‌سنج", width - 110, 146);
 
   ctx.fillStyle = "#75766F";
   ctx.font = `500 22px ${fontSans}`;
   ctx.textAlign = "left";
-  ctx.fillText("کارت خلاصه استایل شخصی", 110, 144);
+  ctx.fillText(
+    payload.userProfile?.name
+      ? `کارت استایل اختصاصی ${payload.userProfile.name}`
+      : "کارت خلاصه استایل شخصی",
+    110,
+    142
+  );
 
-  // Divider
   ctx.strokeStyle = "#ECE9E2";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(110, 186);
-  ctx.lineTo(width - 110, 186);
+  ctx.moveTo(110, 184);
+  ctx.lineTo(width - 110, 184);
   ctx.stroke();
 
-  // Optional user portrait thumbnail on the left
-  let contentRight = width - 110;
+  const contentRight = width - 110;
   let textMaxW = width - 220;
 
   if (payload.userImageDataUrl) {
@@ -150,9 +166,9 @@ export async function downloadPersonalStyleCard(payload: StyleCardPayload): Prom
       });
 
       const px = 110;
-      const py = 230;
-      const pw = 240;
-      const ph = 300;
+      const py = 228;
+      const pw = 232;
+      const ph = 290;
       ctx.save();
       drawRoundedRect(ctx, px, py, pw, ph, 24);
       ctx.clip();
@@ -166,129 +182,94 @@ export async function downloadPersonalStyleCard(payload: StyleCardPayload): Prom
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      textMaxW = width - 220 - 275;
+      textMaxW = width - 220 - 266;
     } catch {
-      // Skip portrait cleanly if image loading fails
+      // Skip portrait cleanly
     }
   }
 
-  // Primary Shape Title & Meta
+  // Title & Meta
   ctx.textAlign = "right";
   ctx.fillStyle = "#0F5C4D";
   ctx.font = `700 24px ${fontSans}`;
   const confText =
     payload.confidence > 0
-      ? `سبک ${styleLabel}  ·  اطمینان ${formatFaNumber(payload.confidence)}٪`
-      : `سبک ${styleLabel}  ·  انتخاب سریع`;
-  ctx.fillText(confText, contentRight, 268);
+      ? `${audienceLabel}  ·  اطمینان ${formatFaNumber(payload.confidence)}٪`
+      : audienceLabel;
+  ctx.fillText(confText, contentRight, 266);
 
   ctx.fillStyle = "#161715";
-  ctx.font = `800 58px ${fontSans}`;
-  ctx.fillText(`فرم صورت ${shapeMeta.nameFa}`, contentRight, 344);
+  ctx.font = `800 56px ${fontSans}`;
+  ctx.fillText(`فرم صورت ${shapeMeta.nameFa}`, contentRight, 340);
 
   ctx.fillStyle = "#555650";
   ctx.font = `500 24px ${fontSans}`;
-  ctx.fillText(shapeMeta.shortTag, contentRight, 392);
+  ctx.fillText(shapeMeta.shortTag, contentRight, 386);
 
-  // Summary paragraph
   ctx.fillStyle = "#3F413C";
-  ctx.font = `400 23px ${fontSans}`;
-  wrapRtlText(ctx, payload.summaryText, contentRight, 452, textMaxW, 38, 3);
+  ctx.font = `400 22px ${fontSans}`;
+  wrapRtlText(ctx, payload.summaryText, contentRight, 444, textMaxW, 36, 3);
 
-  // Metrics strip (if geometric data exists)
-  let nextY = 588;
-  if (payload.lengthToWidthRatio || payload.jawAngleDeg) {
-    drawRoundedRect(ctx, 110, nextY, width - 220, 108, 22);
-    ctx.fillStyle = "#F6F5F1";
-    ctx.fill();
-
-    const cols = [
-      {
-        label: "نسبت طول به عرض",
-        value: payload.lengthToWidthRatio
-          ? formatFaNumber(payload.lengthToWidthRatio, 2)
-          : shapeMeta.idealRatioRange,
-      },
-      {
-        label: "زاویه خط فک",
-        value: payload.jawAngleDeg ? `${formatFaNumber(payload.jawAngleDeg, 1)}°` : "استاندارد",
-      },
-      { label: "بازه مرجع", value: shapeMeta.idealRatioRange },
-    ];
-    const colW = (width - 220) / 3;
-    cols.forEach((c, idx) => {
-      const cx = width - 110 - colW * idx - colW / 2;
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#75766F";
-      ctx.font = `500 20px ${fontSans}`;
-      ctx.fillText(c.label, cx, nextY + 42);
-      ctx.fillStyle = "#161715";
-      ctx.font = `800 30px ${fontSans}`;
-      ctx.fillText(c.value, cx, nextY + 84);
-    });
-    nextY += 144;
-  } else {
-    nextY = 590;
-  }
-
-  // Top 3 Personalized Picks Cards
+  let nextY = 568;
   ctx.textAlign = "right";
   ctx.fillStyle = "#161715";
   ctx.font = `800 30px ${fontSans}`;
-  ctx.fillText("پیشنهادهای برتر اختصاصی شما", width - 110, nextY + 24);
-  nextY += 56;
+  ctx.fillText("۳ پیشنهاد اختصاصی شما", width - 110, nextY + 28);
+  nextY += 62;
 
-  const cards = [
-    {
-      badge: "۰۱ · بهترین فریم عینک",
-      title: payload.topGlassesName,
-      note: payload.topGlassesTip || "هم‌عرض با گونه‌ها و متعادل‌کننده خط فک",
-    },
-    ...(payload.topBeardName && payload.stylePreference !== "female"
-      ? [
+  const cards: StyleCardStepItem[] =
+    payload.steps && payload.steps.length > 0
+      ? payload.steps.slice(0, 3)
+      : [
           {
-            badge: "۰۲ · بهترین مدل ریش",
-            title: payload.topBeardName,
-            note: "تنظیم‌شده برای تقویت تناسبات طبیعی خط فک",
+            badge: "۰۱ · عینک مناسب",
+            title: payload.topGlassesName || "فریم متعادل",
+            fact: payload.topGlassesTip || "هم‌عرض با گونه‌ها و متعادل‌کننده خط فک",
           },
-        ]
-      : []),
-    {
-      badge:
-        payload.topBeardName && payload.stylePreference !== "female"
-          ? "۰۳ · بهترین مدل مو"
-          : "۰۲ · بهترین مدل مو",
-      title: payload.topHairName,
-      note: "ایجاد تعادل حجمی با طول صورت و پیشانی",
-    },
-  ];
+          ...(payload.topBeardName && payload.stylePreference !== "female" && !isChild
+            ? [
+                {
+                  badge: "۰۲ · مدل ریش مناسب",
+                  title: payload.topBeardName,
+                  fact: "تقویت تناسب طبیعی فک و چانه",
+                },
+              ]
+            : []),
+          {
+            badge:
+              payload.topBeardName && payload.stylePreference !== "female" && !isChild
+                ? "۰۳ · مدل مو مناسب"
+                : "۰۲ · مدل مو مناسب",
+            title: payload.topHairName || "مدل موی متوازن",
+            fact: "تعادل حجمی بین پیشانی و طول صورت",
+          },
+        ];
 
   cards.forEach((card) => {
-    const ch = 132;
-    drawRoundedRect(ctx, 110, nextY, width - 220, ch, 24);
+    const ch = 162;
+    drawRoundedRect(ctx, 110, nextY, width - 220, ch, 26);
     ctx.fillStyle = "#FBFBF9";
     ctx.fill();
     ctx.strokeStyle = "#E4E0D8";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Right emerald accent stripe
-    drawRoundedRect(ctx, width - 122, nextY + 26, 6, ch - 52, 3);
+    drawRoundedRect(ctx, width - 124, nextY + 28, 7, ch - 56, 3.5);
     ctx.fillStyle = "#0F5C4D";
     ctx.fill();
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#A87F43";
-    ctx.font = `700 20px ${fontSans}`;
-    ctx.fillText(card.badge, width - 146, nextY + 42);
+    ctx.font = `700 21px ${fontSans}`;
+    ctx.fillText(card.badge, width - 150, nextY + 42);
 
     ctx.fillStyle = "#161715";
     ctx.font = `800 32px ${fontSans}`;
-    ctx.fillText(card.title, width - 146, nextY + 84);
+    ctx.fillText(card.title, width - 150, nextY + 86);
 
-    ctx.fillStyle = "#555650";
+    ctx.fillStyle = "#4A4C47";
     ctx.font = `400 21px ${fontSans}`;
-    ctx.fillText(card.note, width - 146, nextY + 116);
+    wrapRtlText(ctx, card.fact, width - 150, nextY + 124, width - 290, 28, 2);
 
     nextY += ch + 22;
   });
@@ -304,13 +285,31 @@ export async function downloadPersonalStyleCard(payload: StyleCardPayload): Prom
   ctx.textAlign = "right";
   ctx.fillStyle = "#555650";
   ctx.font = `600 20px ${fontSans}`;
-  ctx.fillText("قابل ارائه به آرایشگر و عینک‌ساز برای انتخاب دقیق‌تر", width - 110, height - 90);
+  ctx.fillText(
+    isChild
+      ? "پیشنهاد اختصاصی و ایمن کودک — ساخته شده با رخ‌سنج"
+      : "قابل ارائه به آرایشگر و عینک‌ساز برای انتخاب دقیق‌تر",
+    width - 110,
+    height - 90
+  );
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#0F5C4D";
   ctx.font = `700 20px ${fontSans}`;
   ctx.fillText("rokhsanj", 110, height - 90);
 
+  return canvas;
+}
+
+export async function generateStyleCardBlob(payload: StyleCardPayload): Promise<Blob | null> {
+  const canvas = await renderPersonalStyleCardCanvas(payload);
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), "image/png");
+  });
+}
+
+export async function downloadPersonalStyleCard(payload: StyleCardPayload): Promise<void> {
+  const canvas = await renderPersonalStyleCardCanvas(payload);
   const link = document.createElement("a");
   link.download = `rokhsanj-${payload.shapeId}-style-card.png`;
   link.href = canvas.toDataURL("image/png");

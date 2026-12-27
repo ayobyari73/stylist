@@ -13,6 +13,7 @@ import {
   GeometricAssessment,
   SavedScanRecord,
   StylePreference,
+  UserProfile,
 } from "./types/face";
 import { CameraScanner, CapturedFacePayload } from "./components/CameraScanner";
 import { AnalysisReport } from "./components/AnalysisReport";
@@ -34,9 +35,11 @@ import {
   loadManualShape,
   loadScanHistory,
   loadStylePreference,
+  loadUserProfile,
   saveManualShape,
   saveScanRecord,
   saveStylePreference,
+  saveUserProfile,
 } from "./lib/storage";
 import {
   getScrollMetrics,
@@ -111,7 +114,10 @@ export default function App() {
   const [atlasShape, setAtlasShape] = useState<FaceShapeId>(initialRoute.shapeId ?? "oval");
   const [isAtlasHub, setIsAtlasHub] = useState<boolean>(initialRoute.path === "/face-shapes");
   const [stylePreference, setStylePreferenceState] = useState<StylePreference>(() =>
-    typeof window !== "undefined" ? loadStylePreference() : "male"
+    typeof window !== "undefined" ? loadStylePreference() : "neutral"
+  );
+  const [userProfile, setUserProfileState] = useState<UserProfile | null>(() =>
+    typeof window !== "undefined" ? loadUserProfile() : null
   );
   const [manualShape, setManualShape] = useState<FaceShapeId | null>(() =>
     typeof window !== "undefined" ? loadManualShape() : null
@@ -131,6 +137,26 @@ export default function App() {
   const setStylePreference = useCallback((pref: StylePreference) => {
     setStylePreferenceState(pref);
     saveStylePreference(pref);
+  }, []);
+
+  const handleUserProfileChange = useCallback(
+    (profile: UserProfile) => {
+      setUserProfileState(profile);
+      saveUserProfile(profile);
+      setStylePreferenceState(profile.gender);
+      saveStylePreference(profile.gender);
+    },
+    []
+  );
+
+  const handleSavePhone = useCallback((phone: string) => {
+    setUserProfileState((prev) => {
+      const next: UserProfile = prev
+        ? { ...prev, phone }
+        : { name: "کاربر رخ‌سنج", age: 25, gender: "male", phone };
+      if (prev) saveUserProfile(next);
+      return prev ? next : prev;
+    });
   }, []);
 
   // Admin auth token stored strictly in React memory (never persisted to localStorage/sessionStorage)
@@ -625,6 +651,13 @@ export default function App() {
                 mimeType: targetSession.mimeType,
                 metrics: targetSession.geometric?.metrics ?? null,
                 stylePreference: pref,
+                userProfile: userProfile
+                  ? {
+                      name: userProfile.name,
+                      age: userProfile.age,
+                      gender: userProfile.gender,
+                    }
+                  : null,
               }),
             });
 
@@ -759,7 +792,7 @@ export default function App() {
         }
       }
     },
-    []
+    [userProfile]
   );
 
   const handleCaptureComplete = useCallback(
@@ -1098,6 +1131,8 @@ export default function App() {
           <CameraScanner
             stylePreference={stylePreference}
             onStylePreferenceChange={setStylePreference}
+            userProfile={userProfile}
+            onUserProfileChange={handleUserProfileChange}
             onCaptureComplete={handleCaptureComplete}
             onQuickShapeSelect={handleQuickShapeSelect}
             isAnalyzingExternal={isAnalyzingAi}
@@ -1120,6 +1155,8 @@ export default function App() {
             manualRetryCount={manualRetryCount}
             maxManualRetries={MAX_MANUAL_RETRIES}
             stylePreference={stylePreference}
+            userProfile={userProfile}
+            onSavePhone={handleSavePhone}
             onChangeStyleAndReanalyze={handleChangeStyleAndReanalyze}
             onRetryAi={handleRetryAi}
             onStartNewScan={() => setActiveTab("scan")}
@@ -1141,6 +1178,7 @@ export default function App() {
             <ActiveProfileBar
               shape={latestShape}
               stylePreference={stylePreference}
+              userProfile={userProfile}
               onOpenReport={() => applyRoutePath("/report")}
               onStartScan={() => applyRoutePath("/")}
             />
@@ -1159,6 +1197,7 @@ export default function App() {
             <ActiveProfileBar
               shape={latestShape}
               stylePreference={stylePreference}
+              userProfile={userProfile}
               onOpenReport={() => applyRoutePath("/report")}
               onStartScan={() => applyRoutePath("/")}
             />
@@ -1232,6 +1271,7 @@ export default function App() {
             <ActiveProfileBar
               shape={latestShape}
               stylePreference={stylePreference}
+              userProfile={userProfile}
               onOpenReport={() => applyRoutePath("/report")}
               onStartScan={() => applyRoutePath("/")}
             />
@@ -1393,7 +1433,8 @@ export default function App() {
       {/* Global Quick 10-second Shape Picker (opened from Report empty state) */}
       <QuickShapeModal
         open={quickPickerOpen}
-        initialStyle={stylePreference}
+        initialStyle={userProfile?.gender ?? stylePreference}
+        skipStyleStep={Boolean(userProfile)}
         onClose={() => setQuickPickerOpen(false)}
         onComplete={(shapeId, pref) => {
           setQuickPickerOpen(false);

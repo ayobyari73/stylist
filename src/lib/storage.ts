@@ -1,17 +1,83 @@
-import { FaceShapeId, SavedScanRecord, StylePreference } from "../types/face";
+import { FaceShapeId, SavedScanRecord, StylePreference, UserProfile } from "../types/face";
 
 const STORAGE_KEY = "rokhsanj_scan_history_v1";
 const PREF_KEY = "rokhsanj_style_preference_v1";
 const MANUAL_SHAPE_KEY = "rokhsanj_manual_shape_v1";
+const PROFILE_KEY = "rokhsanj_user_profile_v1";
 const MAX_RECORDS = 12;
+
+export function normalizeDigits(input: string): string {
+  return input
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+}
+
+export function normalizePhoneNumber(input: string): string {
+  const cleaned = normalizeDigits(input).replace(/[\s\-().]/g, "");
+  if (cleaned.startsWith("+98")) return `0${cleaned.slice(3)}`;
+  if (cleaned.startsWith("0098")) return `0${cleaned.slice(4)}`;
+  if (cleaned.startsWith("98") && cleaned.length === 12) return `0${cleaned.slice(2)}`;
+  if (cleaned.startsWith("9") && cleaned.length === 10) return `0${cleaned}`;
+  return cleaned;
+}
+
+export function isValidPhoneNumber(input: string): boolean {
+  const norm = normalizePhoneNumber(input);
+  // Iranian mobile (09XXXXXXXXX) or clean international numeric phone (8-15 digits, optional leading +)
+  return /^09\d{9}$/.test(norm) || /^\+?\d{8,15}$/.test(norm);
+}
+
+export function loadUserProfile(): UserProfile | null {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    if (
+      typeof parsed?.name === "string" &&
+      parsed.name.trim().length > 0 &&
+      typeof parsed?.age === "number" &&
+      parsed.age >= 2 &&
+      parsed.age <= 110 &&
+      (parsed.gender === "male" || parsed.gender === "female")
+    ) {
+      return {
+        name: parsed.name.trim(),
+        age: Math.round(parsed.age),
+        gender: parsed.gender,
+        ...(typeof parsed.phone === "string" && parsed.phone.trim()
+          ? { phone: parsed.phone.trim() }
+          : {}),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveUserProfile(profile: UserProfile): void {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage failures cleanly
+  }
+}
+
+export function clearUserProfile(): void {
+  try {
+    localStorage.removeItem(PROFILE_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 export function loadStylePreference(): StylePreference {
   try {
     const val = localStorage.getItem(PREF_KEY);
     if (val === "male" || val === "female" || val === "neutral") return val;
-    return "male";
+    return "neutral";
   } catch {
-    return "male";
+    return "neutral";
   }
 }
 
