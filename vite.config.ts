@@ -28,7 +28,7 @@ export default defineConfig(() => {
           lang: 'fa',
           dir: 'rtl',
           theme_color: '#0F5C4D',
-          background_color: '#F7F7F5',
+          background_color: '#F6F5F1',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -58,6 +58,20 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//, /^\/mediapipe-wasm\//],
           runtimeCaching: [
+            {
+              urlPattern: /\/images\/.*\.(?:jpg|jpeg|png|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'editorial-images-cache',
+                expiration: {
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

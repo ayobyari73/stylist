@@ -898,11 +898,11 @@ export default function App() {
     : baseNavItems;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F7F5] text-[#141513]">
+    <div className="min-h-screen flex flex-col bg-[#F6F5F1] text-[#161715]">
       {/* Desktop Top Bar (Strict 3-zone contract) & Compact Mobile Top Bar */}
-      <header className="sticky top-0 z-30 h-[52px] md:h-16 bg-[#F7F7F5]/92 backdrop-blur-md border-b border-[#E5E5E0]">
+      <header className="sticky top-0 z-30 h-[56px] md:h-[68px] bg-[#F6F5F1]/90 backdrop-blur-lg border-b border-[#E4E0D8]/90">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
-          {/* Zone 1: Brand wordmark (5 rapid clicks/taps opens admin access cleanly without cluttering UI) */}
+          {/* Zone 1: Brand mark + wordmark (5 rapid clicks/taps opens admin access cleanly without cluttering UI) */}
           <a
             href="/"
             data-log-ignore="true"
@@ -910,15 +910,21 @@ export default function App() {
               e.preventDefault();
               handleBrandTap();
             }}
-            className="min-h-[44px] px-2 -mx-2 inline-flex items-center text-lg md:text-xl font-extrabold tracking-tight text-[#141513] whitespace-nowrap shrink-0 cursor-pointer select-none"
+            className="min-h-[44px] px-2 -mx-2 inline-flex items-center gap-2.5 text-lg md:text-xl font-extrabold tracking-tight text-[#161715] whitespace-nowrap shrink-0 cursor-pointer select-none group"
           >
-            رخ‌سنج
+            <img
+              src="/icon.svg"
+              alt=""
+              aria-hidden="true"
+              className="w-7 h-7 md:w-8 md:h-8 rounded-lg shadow-xs transition-transform duration-200 group-hover:scale-[1.04]"
+            />
+            <span>رخ‌سنج</span>
           </a>
 
           {/* Zone 2: Clean single-line text nav links (Desktop, crawlable real URLs) */}
           <nav
             aria-label="ناوبری اصلی"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#575854]"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#555650]"
           >
             {navItems.map((item) => {
               const active = activeTab === item.id;
@@ -946,13 +952,19 @@ export default function App() {
                     }
                     setActiveTab(item.id);
                   }}
-                  className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
+                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? "text-[#141513] font-semibold border-[#0F5C4D]"
-                      : "border-transparent hover:text-[#141513]"
+                      ? "text-[#161715] font-semibold"
+                      : "hover:text-[#161715]"
                   }`}
                 >
                   {item.label}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#0F5C4D]"
+                    />
+                  )}
                 </a>
               );
             })}
@@ -964,7 +976,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setInstallSheetOpen(true)}
-                className="min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>نصب نسخه موبایل</span>
@@ -973,7 +985,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab("scan")}
-                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 اسکن جدید
               </button>
@@ -983,13 +995,14 @@ export default function App() {
       </header>
 
       {/* Main Content Area (Leaves bottom clearance on mobile for thumb nav) */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-24 md:pb-14">
         {activeTab === "scan" && (
           <CameraScanner
             stylePreference={stylePreference}
             onStylePreferenceChange={setStylePreference}
             onCaptureComplete={handleCaptureComplete}
             isAnalyzingExternal={isAnalyzingAi}
+            onNavigate={(path) => applyRoutePath(path, true)}
           />
         )}
 
@@ -1032,12 +1045,12 @@ export default function App() {
         )}
 
         {activeTab === "beards" && (
-          <div className="space-y-6">
+          <div className="space-y-6 animate-atelier-in">
             <div className="flex items-center justify-between gap-4">
               <div
                 role="tablist"
                 aria-label="بخش مدل‌های ریش و مو"
-                className="inline-grid grid-cols-2 gap-1 p-1 bg-[#E9E9E4] rounded-xl"
+                className="inline-grid grid-cols-2 gap-1 p-1 bg-[#EAE6DE] rounded-xl"
               >
                 <button
                   type="button"
@@ -1051,10 +1064,10 @@ export default function App() {
                       action: "تغییر زیرتب به مدل‌های ریش",
                     });
                   }}
-                  className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-4 sm:px-5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     groomingSubTab === "beard"
-                      ? "bg-white text-[#141513] shadow-xs"
-                      : "text-[#575854] hover:text-[#141513]"
+                      ? "bg-white text-[#161715] shadow-xs"
+                      : "text-[#555650] hover:text-[#161715]"
                   }`}
                 >
                   مدل‌های ریش (۱۸)
@@ -1071,10 +1084,10 @@ export default function App() {
                       action: "تغییر زیرتب به مدل‌های مو",
                     });
                   }}
-                  className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-4 sm:px-5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     groomingSubTab === "hair"
-                      ? "bg-white text-[#141513] shadow-xs"
-                      : "text-[#575854] hover:text-[#141513]"
+                      ? "bg-white text-[#161715] shadow-xs"
+                      : "text-[#555650] hover:text-[#161715]"
                   }`}
                 >
                   مدل‌های مو (۱۸)
@@ -1099,13 +1112,13 @@ export default function App() {
         )}
 
         {activeTab === "library" && (
-          <div className="space-y-6">
+          <div className="space-y-6 animate-atelier-in">
             {/* Clean segmented switcher between Face Shape Atlas & Scan History */}
             <div className="flex items-center justify-between gap-4">
               <div
                 role="tablist"
                 aria-label="بخش اطلس و تاریخچه"
-                className="inline-grid grid-cols-2 gap-1 p-1 bg-[#E9E9E4] rounded-xl"
+                className="inline-grid grid-cols-2 gap-1 p-1 bg-[#EAE6DE] rounded-xl"
               >
                 <button
                   type="button"
@@ -1120,10 +1133,10 @@ export default function App() {
                       action: "تغییر زیرتب به اطلس ۷ فرم صورت",
                     });
                   }}
-                  className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-4 sm:px-5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     librarySubTab === "atlas"
-                      ? "bg-white text-[#141513] shadow-xs"
-                      : "text-[#575854] hover:text-[#141513]"
+                      ? "bg-white text-[#161715] shadow-xs"
+                      : "text-[#555650] hover:text-[#161715]"
                   }`}
                 >
                   اطلس ۷ فرم صورت
@@ -1140,10 +1153,10 @@ export default function App() {
                       action: "تغییر زیرتب به تاریخچه اسکن‌ها",
                     });
                   }}
-                  className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-4 sm:px-5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     librarySubTab === "history"
-                      ? "bg-white text-[#141513] shadow-xs"
-                      : "text-[#575854] hover:text-[#141513]"
+                      ? "bg-white text-[#161715] shadow-xs"
+                      : "text-[#555650] hover:text-[#161715]"
                   }`}
                 >
                   تاریخچه اسکن‌ها
@@ -1198,9 +1211,9 @@ export default function App() {
       {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
       <nav
         aria-label="ناوبری موبایل"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] pb-safe"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-lg border-t border-[#E4E0D8] pb-safe shadow-[0_-4px_20px_-10px_rgba(22,23,21,0.1)]"
       >
-        <div className={`grid h-14 ${adminToken ? "grid-cols-6" : "grid-cols-5"}`}>
+        <div className={`grid h-[60px] ${adminToken ? "grid-cols-6" : "grid-cols-5"}`}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

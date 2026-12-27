@@ -3,25 +3,56 @@
 @theme {
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F6F5F1;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EFECE6;
+  --color-surface-soft: #F3F1EC;
+  --color-line: #E4E0D8;
+  --color-line-soft: #ECE9E2;
+  --color-ink: #161715;
+  --color-ink-secondary: #555650;
+  --color-ink-muted: #75766F;
+  --color-brand: #0F5C4D;
+  --color-brand-hover: #126D5B;
+  --color-brand-soft: #EDF4F2;
+  --color-brand-border: #CBE0D9;
+  --color-brass: #A87F43;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
     -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
   }
 
   h1, h2, h3 {
     text-wrap: balance;
+    letter-spacing: 0;
   }
 
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
+  select:focus-visible,
   [tabindex]:focus-visible {
     outline: 2px solid #0F5C4D;
     outline-offset: 2px;
   }
+}
+
+/* Keep IBM Plex Mono strictly for Latin digits/symbols while rendering Persian cursively with Vazirmatn */
+[dir="rtl"] .font-mono {
+  font-family: "IBM Plex Mono", "Vazirmatn", ui-sans-serif, sans-serif;
+  letter-spacing: 0;
 }
 
 .tabular-nums {
@@ -32,7 +63,104 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Clean horizontal scrolling for mobile filter strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle atelier entrance animation */
+@keyframes atelierFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-atelier-in {
+  animation: atelierFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Gentle breathing pulse for scanner preview reticle */
+@keyframes reticlePulse {
+  0%, 100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-reticle {
+  animation: reticlePulse 3.6s ease-in-out infinite;
+}
+
+/* Refined editorial range slider */
+input[type="range"].atelier-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: #DFDCD3;
+  outline: none;
+}
+
+input[type="range"].atelier-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #0F5C4D;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(15, 92, 77, 0.32);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].atelier-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type="range"].atelier-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #0F5C4D;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(15, 92, 77, 0.32);
+  cursor: pointer;
+}
+
+/* Card surface helper */
+.atelier-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E4E0D8;
+  box-shadow: 0 1px 2px rgba(22, 23, 21, 0.03), 0 8px 24px -16px rgba(22, 23, 21, 0.08);
+}
+
+.atelier-card-hover {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease;
+}
+
+.atelier-card-hover:hover {
+  border-color: #CFCAC0;
+  box-shadow: 0 2px 6px rgba(22, 23, 21, 0.04), 0 14px 32px -18px rgba(22, 23, 21, 0.12);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

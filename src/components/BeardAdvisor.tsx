@@ -125,34 +125,48 @@ export function BeardAdvisor({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#141513] tracking-tight">
-            انتخاب تخصصی مدل ریش و سبیل
-          </h1>
-          <p className="text-sm text-[#575854] mt-1.5">
-            {formatFaNumber(BEARD_STYLES.length)} الگوی کامل از تراشیده تا بلند همراه با فیلتر تراکم ریش، مقایسه کنارهم و راهنمای دقیق آرایشگر
-          </p>
-        </div>
+    <div className="space-y-6 animate-atelier-in">
+      {/* Editorial Grooming Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-[#E4E0D8] bg-[#E8E4DC] min-h-[172px] sm:min-h-[200px] flex items-end sm:items-center">
+        <img
+          src="/images/beard-hero.jpg"
+          alt="پرتره مدل ریش کوتاه مربعی مرتب در استودیو"
+          className="absolute inset-0 w-full h-full object-cover object-left"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-l from-[#F6F5F1]/96 via-[#F6F5F1]/82 to-[#F6F5F1]/12"
+        />
+        <div className="relative z-10 w-full p-5 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="max-w-xl">
+            <div className="text-xs font-semibold text-[#0F5C4D] mb-1.5">
+              {formatFaNumber(BEARD_STYLES.length)} الگوی تخصصی · راهنمای آرایشگر
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#161715] tracking-tight">
+              انتخاب تخصصی مدل ریش و سبیل
+            </h1>
+            <p className="text-xs sm:text-sm text-[#4A4C47] mt-2 leading-relaxed">
+              از تراشیده تا بلند همراه با فیلتر تراکم ریش، مقایسه کنارهم و دستورالعمل دقیق برای آرایشگر.
+            </p>
+          </div>
 
-        {!detectedShape && (
-          <button
-            type="button"
-            onClick={onStartScan}
-            className="self-start sm:self-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Camera className="w-4 h-4" />
-            <span>تشخیص فرم صورت من با دوربین</span>
-          </button>
-        )}
-      </div>
+          {!detectedShape && (
+            <button
+              type="button"
+              onClick={onStartScan}
+              className="self-start sm:self-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Camera className="w-4 h-4" />
+              <span>تشخیص فرم صورت با دوربین</span>
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* Face shape selector */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-4 sm:p-5">
+      <section className="atelier-card rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="text-xs font-semibold text-[#575854]">
+          <div className="text-xs font-semibold text-[#555650]">
             انتخاب فرم صورت
             {detectedShape ? ` · فرم تشخیص‌داده‌شده شما: ${FACE_SHAPES[detectedShape].nameFa}` : ""}
           </div>
@@ -160,14 +174,14 @@ export function BeardAdvisor({
             <button
               type="button"
               onClick={() => setSelectedShape(detectedShape)}
-              className="min-h-[40px] px-2 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
+              className="min-h-[36px] px-2 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
             >
               بازگشت به فرم صورت من
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
           {FACE_SHAPE_ORDER.map((id) => {
             const active = selectedShape === id;
             const isUser = detectedShape === id;
@@ -176,10 +190,10 @@ export function BeardAdvisor({
                 key={id}
                 type="button"
                 onClick={() => setSelectedShape(id)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-[#0F5C4D] text-white"
-                    : "bg-[#F2F2EE] text-[#2D2F2B] hover:bg-[#E7E7E1]"
+                    ? "bg-[#0F5C4D] text-white shadow-xs"
+                    : "bg-[#F3F1EC] text-[#2D2F2B] hover:bg-[#E7E3DA]"
                 }`}
               >
                 {FACE_SHAPES[id].nameFa}
@@ -354,7 +368,7 @@ export function BeardAdvisor({
       )}
 
       {/* Full Filterable Beard Catalog */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7 space-y-6">
+      <section className="atelier-card rounded-3xl p-5 sm:p-7 space-y-6">
         <div className="space-y-4 pb-5 border-b border-[#EFEFEA]">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -497,9 +511,9 @@ export function BeardAdvisor({
               return (
                 <article
                   key={beard.key}
-                  className="flex items-start gap-4 pb-6 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                  className="flex items-start gap-4 pb-6 border-b border-[#ECE9E2] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                 >
-                  <div className="shrink-0 p-2 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA]">
+                  <div className="shrink-0 p-2 rounded-2xl bg-[#F6F5F1] border border-[#ECE9E2]">
                     <BeardDiagram
                       styleKey={beard.key}
                       active={isTopPick}
@@ -510,7 +524,7 @@ export function BeardAdvisor({
                   <div className="min-w-0 flex-1 space-y-2.5">
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#575854]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#555650]">
                           <span
                             className={
                               isAvoid
@@ -535,9 +549,17 @@ export function BeardAdvisor({
                           {formatFaNumber(score)}٪
                         </span>
                       </div>
+                      <div className="h-1 w-full rounded-full bg-[#EFECE6] overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            isAvoid ? "bg-[#DC2626]/65" : isTopPick ? "bg-[#0F5C4D]" : "bg-[#A87F43]"
+                          }`}
+                          style={{ width: `${Math.max(10, Math.min(100, score))}%` }}
+                        />
+                      </div>
 
-                      <h3 className="text-base font-bold text-[#141513]">{beard.nameFa}</h3>
-                      <div className="text-xs text-[#6B6D67] mt-0.5">
+                      <h3 className="text-base font-bold text-[#161715]">{beard.nameFa}</h3>
+                      <div className="text-xs text-[#75766F] mt-0.5">
                         {beard.densityLabelFa} · رشد حدود {beard.growthTimeFa} · {beard.styleVibeFa}
                       </div>
                     </div>

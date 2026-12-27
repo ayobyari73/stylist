@@ -88,7 +88,7 @@ function AnnotatedPortrait({
   const unit = Math.min(vw, vh);
 
   return (
-    <div className="w-full rounded-2xl overflow-hidden bg-[#141513] border border-[#E5E5E0] grid max-h-[460px]">
+    <div className="w-full rounded-2xl overflow-hidden bg-[#ECE9E2] border border-[#E4E0D8] grid max-h-[460px] shadow-xs">
       <img
         ref={imgRef}
         src={imageDataUrl}
@@ -247,23 +247,41 @@ export function AnalysisReport({
 
   if (!imageDataUrl && !geometric && !aiAnalysis) {
     return (
-      <div className="bg-white rounded-3xl border border-[#E5E5E0] p-8 sm:p-14 text-center max-w-2xl mx-auto">
-        <div className="w-14 h-14 rounded-2xl bg-[#F2F2EE] text-[#2D2F2B] flex items-center justify-center mx-auto mb-5">
-          <Camera className="w-6 h-6" />
+      <div className="atelier-card rounded-3xl overflow-hidden max-w-3xl mx-auto animate-atelier-in">
+        <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+          <div className="md:col-span-5 relative min-h-[220px] bg-[#ECE9E2]">
+            <img
+              src="/images/atelier-still-life.jpg"
+              alt="فریم عینک، کولیس برنجی و شانه اصلاح روی سنگ آهک گرم"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+            <div className="text-xs font-semibold text-[#0F5C4D] mb-2">
+              گزارش اختصاصی آنالیز چهره
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#161715] mb-2.5 tracking-tight">
+              هنوز اسکن فعالی ثبت نشده است
+            </h2>
+            <p className="text-sm text-[#555650] leading-relaxed mb-5">
+              ابتدا از بخش اسکن دوربین چهره خود را ثبت کنید یا یک عکس تمام‌رخ از گالری انتخاب کنید تا گزارش کامل تناسبات و پیشنهادهای شخصی‌سازی‌شده آماده شود.
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs text-[#3F413C] mb-6">
+              <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">محاسبه ۴۷۸ نقطه چهره</div>
+              <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">تست مجازی ۱۸ فریم عینک</div>
+              <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">پیشنهاد مدل ریش اختصاصی</div>
+              <div className="p-2.5 rounded-xl bg-[#F6F5F1] font-medium">پیشنهاد مدل مو و یقه لباس</div>
+            </div>
+            <button
+              type="button"
+              onClick={onStartNewScan}
+              className="self-start min-h-[46px] px-6 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+            >
+              <Camera className="w-4 h-4" />
+              <span>شروع اسکن با دوربین</span>
+            </button>
+          </div>
         </div>
-        <h2 className="text-xl font-bold text-[#141513] mb-2">
-          هنوز اسکن فعالی ثبت نشده است
-        </h2>
-        <p className="text-sm text-[#575854] leading-relaxed max-w-md mx-auto mb-6">
-          ابتدا از بخش اسکن دوربین چهره خود را ثبت کنید یا یک عکس تمام‌رخ از گالری انتخاب کنید تا تحلیل دقیق فرم صورت نمایش داده شود.
-        </p>
-        <button
-          type="button"
-          onClick={onStartNewScan}
-          className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-        >
-          شروع اسکن با دوربین
-        </button>
       </div>
     );
   }
@@ -326,9 +344,9 @@ export function AnalysisReport({
         ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7 sm:space-y-8 animate-atelier-in">
       {/* Top Diagnosis Hero */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-8">
+      <section className="atelier-card rounded-3xl p-5 sm:p-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Captured Portrait + Calipers */}
           <div className="lg:col-span-4 flex flex-col gap-3">
@@ -539,7 +557,7 @@ export function AnalysisReport({
       {/* Anthropometric Breakdown + 7-Shape Scores */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
         {/* Measured Proportions */}
-        <section className="lg:col-span-7 bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7">
+        <section className="lg:col-span-7 atelier-card rounded-3xl p-5 sm:p-7">
           <div className="flex items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-lg font-bold text-[#141513]">
@@ -633,7 +651,7 @@ export function AnalysisReport({
         </section>
 
         {/* 7-Shape Similarity Ranking */}
-        <section className="lg:col-span-5 bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7">
+        <section className="lg:col-span-5 atelier-card rounded-3xl p-5 sm:p-7">
           <h2 className="text-lg font-bold text-[#141513] mb-1">
             میزان تطابق با ۷ فرم استاندارد
           </h2>
@@ -674,7 +692,7 @@ export function AnalysisReport({
       </div>
 
       {/* Unified Tabbed Personalized Recommendations Hub */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-8 space-y-6">
+      <section className="atelier-card rounded-3xl p-5 sm:p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#EFEFEA]">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-[#141513]">

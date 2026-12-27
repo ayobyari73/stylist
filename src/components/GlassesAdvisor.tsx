@@ -180,34 +180,48 @@ export function GlassesAdvisor({
   }, [userKeypoints, previewSize, frameScale, frameOffsetY]);
 
   return (
-    <div className="space-y-6">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#141513] tracking-tight">
-            راهنمای کامل انتخاب عینک طبی و آفتابی
-          </h1>
-          <p className="text-sm text-[#575854] mt-1.5">
-            {formatFaNumber(GLASSES_FRAMES.length)} فرم استاندارد فریم همراه با فیلتر ضخامت و عرض صورت، مقایسه کنارهم و تست مجازی روی عکس شما
-          </p>
+    <div className="space-y-6 animate-atelier-in">
+      {/* Editorial Eyewear Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-[#E4E0D8] bg-[#EAE7E0] min-h-[172px] sm:min-h-[200px] flex items-end sm:items-center">
+        <img
+          src="/images/glasses-hero.jpg"
+          alt="فریم‌های عینک طبی و آفتابی دست‌ساز روی سنگ تراورتن"
+          className="absolute inset-0 w-full h-full object-cover object-left"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-l from-[#F6F5F1]/96 via-[#F6F5F1]/84 to-[#F6F5F1]/18"
+        />
+        <div className="relative z-10 w-full p-5 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="max-w-xl">
+            <div className="text-xs font-semibold text-[#0F5C4D] mb-1.5">
+              {formatFaNumber(GLASSES_FRAMES.length)} فریم استاندارد · تست مجازی
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#161715] tracking-tight">
+              راهنمای کامل انتخاب عینک طبی و آفتابی
+            </h1>
+            <p className="text-xs sm:text-sm text-[#4A4C47] mt-2 leading-relaxed">
+              فیلتر ضخامت فریم و پهنای صورت، مقایسه کنارهم و تست مجازی مستقیم روی عکس چهره اسکن‌شده شما.
+            </p>
+          </div>
+
+          {!detectedShape && (
+            <button
+              type="button"
+              onClick={onStartScan}
+              className="self-start sm:self-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#126D5B] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Camera className="w-4 h-4" />
+              <span>تشخیص فرم صورت با دوربین</span>
+            </button>
+          )}
         </div>
+      </section>
 
-        {!detectedShape && (
-          <button
-            type="button"
-            onClick={onStartScan}
-            className="self-start sm:self-auto min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Camera className="w-4 h-4" />
-            <span>تشخیص فرم صورت من با دوربین</span>
-          </button>
-        )}
-      </div>
-
-      {/* Face Shape Selector */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-4 sm:p-5">
+      {/* Face Shape Selector (Horizontally scrollable on mobile for frictionless UX) */}
+      <section className="atelier-card rounded-3xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="text-xs font-semibold text-[#575854]">
+          <div className="text-xs font-semibold text-[#555650]">
             انتخاب فرم صورت
             {detectedShape ? ` · فرم تشخیص‌داده‌شده شما: ${FACE_SHAPES[detectedShape].nameFa}` : ""}
           </div>
@@ -215,14 +229,14 @@ export function GlassesAdvisor({
             <button
               type="button"
               onClick={() => setSelectedShape(detectedShape)}
-              className="min-h-[40px] px-2 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
+              className="min-h-[36px] px-2 text-xs font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
             >
               بازگشت به فرم صورت من
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
           {FACE_SHAPE_ORDER.map((id) => {
             const active = selectedShape === id;
             const isUser = detectedShape === id;
@@ -231,10 +245,10 @@ export function GlassesAdvisor({
                 key={id}
                 type="button"
                 onClick={() => setSelectedShape(id)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-[#0F5C4D] text-white"
-                    : "bg-[#F2F2EE] text-[#2D2F2B] hover:bg-[#E7E7E1]"
+                    ? "bg-[#0F5C4D] text-white shadow-xs"
+                    : "bg-[#F3F1EC] text-[#2D2F2B] hover:bg-[#E7E3DA]"
                 }`}
               >
                 {FACE_SHAPES[id].nameFa}
@@ -420,7 +434,7 @@ export function GlassesAdvisor({
       )}
 
       {/* Curated Filterable Eyewear Catalog */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7 space-y-6">
+      <section className="atelier-card rounded-3xl p-5 sm:p-7 space-y-6">
         <div className="space-y-4 pb-5 border-b border-[#EFEFEA]">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -561,20 +575,26 @@ export function GlassesAdvisor({
               return (
                 <article
                   key={frame.key}
-                  className="flex flex-col sm:flex-row items-start gap-4 pb-6 border-b border-[#EFEFEA] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                  className="flex flex-col sm:flex-row items-start gap-4 pb-6 border-b border-[#ECE9E2] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                 >
-                  <div className="shrink-0 p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] w-full sm:w-28 flex items-center justify-center">
+                  <div className="shrink-0 p-3 rounded-2xl bg-[#F6F5F1] border border-[#ECE9E2] w-full sm:w-28 flex flex-col items-center justify-center gap-2.5">
                     <GlassesDiagram
                       frameKey={frame.key}
                       active={isTopPick}
                       className="w-24 h-14"
                     />
+                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#161715]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#5C3A21]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#9C7A3C]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#0F5C4D]" />
+                    </div>
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-2.5">
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#575854]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#555650]">
                           <span
                             className={
                               isAvoid
@@ -599,8 +619,16 @@ export function GlassesAdvisor({
                           {formatFaNumber(score)}٪
                         </span>
                       </div>
-                      <h3 className="text-base font-bold text-[#141513]">{frame.nameFa}</h3>
-                      <div className="text-xs text-[#6B6D67] mt-0.5">
+                      <div className="h-1 w-full rounded-full bg-[#EFECE6] overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            isAvoid ? "bg-[#DC2626]/65" : isTopPick ? "bg-[#0F5C4D]" : "bg-[#A87F43]"
+                          }`}
+                          style={{ width: `${Math.max(10, Math.min(100, score))}%` }}
+                        />
+                      </div>
+                      <h3 className="text-base font-bold text-[#161715]">{frame.nameFa}</h3>
+                      <div className="text-xs text-[#75766F] mt-0.5">
                         عدسی {frame.lensWidthMm} · پل {frame.bridgeMm} · {frame.styleVibeFa}
                       </div>
                     </div>
@@ -693,28 +721,39 @@ export function GlassesAdvisor({
       </section>
 
       {/* Practical Fit & Sizing Principles */}
-      <section className="bg-white rounded-3xl border border-[#E5E5E0] p-5 sm:p-7">
-        <h2 className="text-base sm:text-lg font-bold text-[#141513] mb-4">
-          سه اصل طلایی برای اطمینان از سایز درست عینک
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-1.5">
-            <div className="text-xs font-mono font-semibold text-[#0F5C4D]">۰۱. عرض فریم</div>
-            <p className="text-sm text-[#3F413C] leading-relaxed">
-              عرض کل فریم باید هم‌اندازه یا حداکثر کمی پهن‌تر از عریض‌ترین بخش صورت (گونه‌ها) باشد تا دسته‌ها شقیقه را فشار ندهند.
-            </p>
+      <section className="atelier-card rounded-3xl overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-4 relative min-h-[200px] bg-[#ECE9E2]">
+            <img
+              src="/images/atelier-still-life.jpg"
+              alt="فریم عینک لاک‌پشتی و کولیس اندازه‌گیری برنجی"
+              className="w-full h-full object-cover"
+            />
           </div>
-          <div className="space-y-1.5">
-            <div className="text-xs font-mono font-semibold text-[#0F5C4D]">۰۲. تراز خط ابرو</div>
-            <p className="text-sm text-[#3F413C] leading-relaxed">
-              لبه بالایی فریم باید قوس طبیعی ابروها را دنبال کند و آن‌ها را به‌طور کامل نپوشاند؛ مردمک چشم نیز باید نزدیک مرکز عدسی قرار بگیرد.
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <div className="text-xs font-mono font-semibold text-[#0F5C4D]">۰۳. پل بینی و گونه‌ها</div>
-            <p className="text-sm text-[#3F413C] leading-relaxed">
-              هنگام لبخند زدن لبه پایینی عینک نباید به گونه‌ها برخورد کند و فریم هنگام خم شدن سر نباید از روی پل بینی سر بخورد.
-            </p>
+          <div className="lg:col-span-8 p-5 sm:p-8 flex flex-col justify-center">
+            <h2 className="text-base sm:text-lg font-extrabold text-[#161715] mb-5">
+              سه اصل طلایی برای اطمینان از سایز درست عینک
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold tabular-nums text-[#A87F43]">۰۱. عرض فریم</div>
+                <p className="text-sm text-[#3F413C] leading-relaxed">
+                  عرض کل فریم باید هم‌اندازه یا کمی پهن‌تر از عریض‌ترین بخش صورت (گونه‌ها) باشد تا دسته‌ها شقیقه را فشار ندهند.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold tabular-nums text-[#A87F43]">۰۲. تراز خط ابرو</div>
+                <p className="text-sm text-[#3F413C] leading-relaxed">
+                  لبه بالایی فریم باید قوس طبیعی ابروها را دنبال کند و مردمک چشم نیز نزدیک مرکز عدسی قرار بگیرد.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-bold tabular-nums text-[#A87F43]">۰۳. پل بینی و گونه‌ها</div>
+                <p className="text-sm text-[#3F413C] leading-relaxed">
+                  هنگام لبخند زدن لبه پایینی عینک نباید به گونه‌ها بخورد و فریم هنگام خم شدن سر نباید سر بخورد.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -867,7 +906,7 @@ export function GlassesAdvisor({
             </div>
 
             {/* Shared Grid Cell ensuring zero misalignment between img and SVG */}
-            <div className="w-full rounded-2xl overflow-hidden bg-[#141513] grid max-h-[380px]">
+            <div className="w-full rounded-2xl overflow-hidden bg-[#ECE9E2] border border-[#E4E0D8] grid max-h-[380px]">
               <img
                 ref={previewImgRef}
                 src={userImageDataUrl}
@@ -923,10 +962,12 @@ export function GlassesAdvisor({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <label className="space-y-1.5">
-                  <div className="flex justify-between text-[#575854]">
+                <label className="space-y-2">
+                  <div className="flex justify-between text-[#555650]">
                     <span>اندازه فریم</span>
-                    <span className="font-mono tabular-nums">{formatFaNumber(Math.round(frameScale * 100))}٪</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#161715]">
+                      {formatFaNumber(Math.round(frameScale * 100))}٪
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -935,14 +976,16 @@ export function GlassesAdvisor({
                     step="0.02"
                     value={frameScale}
                     onChange={(e) => setFrameScale(parseFloat(e.target.value))}
-                    className="w-full accent-[#0F5C4D] cursor-pointer"
+                    className="w-full atelier-slider cursor-pointer"
                   />
                 </label>
 
-                <label className="space-y-1.5">
-                  <div className="flex justify-between text-[#575854]">
+                <label className="space-y-2">
+                  <div className="flex justify-between text-[#555650]">
                     <span>جابه‌جایی بالا / پایین</span>
-                    <span className="font-mono tabular-nums">{formatFaNumber(frameOffsetY)}</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#161715]">
+                      {formatFaNumber(frameOffsetY)}
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -951,15 +994,15 @@ export function GlassesAdvisor({
                     step="1"
                     value={frameOffsetY}
                     onChange={(e) => setFrameOffsetY(parseInt(e.target.value, 10))}
-                    className="w-full accent-[#0F5C4D] cursor-pointer"
+                    className="w-full atelier-slider cursor-pointer"
                   />
                 </label>
               </div>
 
               {/* Quick Switcher across all 18 frames */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-[#575854]">تعویض سریع فریم</div>
-                <div className="flex gap-2 overflow-x-auto pb-1">
+                <div className="text-xs font-semibold text-[#555650]">تعویض سریع فریم</div>
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                   {GLASSES_FRAMES.map((item) => {
                     const active = item.key === tryOnKey;
                     return (

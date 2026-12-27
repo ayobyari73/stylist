@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Camera,
   Check,
   FlipHorizontal2,
   ImagePlus,
   Loader2,
   RefreshCw,
-  ScanFace,
+  ShieldCheck,
   Sparkles,
   Sun,
   AlertCircle,
@@ -45,6 +46,7 @@ interface CameraScannerProps {
   onStylePreferenceChange: (pref: StylePreference) => void;
   onCaptureComplete: (payload: CapturedFacePayload) => void;
   isAnalyzingExternal: boolean;
+  onNavigate?: (path: string) => void;
 }
 
 const INITIAL_ALIGNMENT: PoseAlignmentStatus = {
@@ -66,11 +68,43 @@ const INITIAL_ALIGNMENT: PoseAlignmentStatus = {
 
 const AUTO_CAPTURE_HOLD_MS = 1250;
 
+const EDITORIAL_GUIDES = [
+  {
+    href: "/glasses-guide",
+    title: "راهنمای عینک",
+    subtitle: "۱۸ فریم استاندارد + تست مجازی",
+    image: "/images/glasses-hero.jpg",
+    alt: "مجموعه فریم‌های عینک طبی و آفتابی دست‌ساز روی سنگ تراورتن",
+  },
+  {
+    href: "/beard-styles",
+    title: "مدل‌های ریش",
+    subtitle: "۱۸ الگو با دستورالعمل آرایشگر",
+    image: "/images/beard-hero.jpg",
+    alt: "پرتره مدل ریش کوتاه مربعی مرتب در نور استودیو",
+  },
+  {
+    href: "/hairstyles",
+    title: "مدل‌های مو",
+    subtitle: "۱۸ مدل مردانه، زنانه و عمومی",
+    image: "/images/hair-hero.jpg",
+    alt: "پرتره مدل موی لایه‌ای مرتب با بافت طبیعی",
+  },
+  {
+    href: "/face-shapes",
+    title: "اطلس ۷ فرم صورت",
+    subtitle: "مقایسه تصویری و تناسبات هندسی",
+    image: "/images/atlas-hero.jpg",
+    alt: "پرگار هندسی برنجی و دفتر طراحی در استودیوی استایل",
+  },
+] as const;
+
 export function CameraScanner({
   stylePreference,
   onStylePreferenceChange,
   onCaptureComplete,
   isAnalyzingExternal,
+  onNavigate,
 }: CameraScannerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -680,383 +714,526 @@ export function CameraScanner({
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-      {/* Primary Viewfinder Column */}
-      <div className="lg:col-span-7 flex flex-col gap-4">
-        <div
-          className={`relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[72vh] rounded-3xl overflow-hidden bg-[#0E0F11] border border-[#232522] shadow-sm ${
-            !cameraActive ? "min-h-[420px]" : ""
-          }`}
-        >
-          {/* Video feed */}
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            className={`w-full h-full object-cover transition-opacity duration-200 ${
-              cameraActive ? "opacity-100" : "opacity-0 pointer-events-none"
-            } ${facingMode === "user" ? "-scale-x-100" : ""}`}
+    <div className="space-y-10 sm:space-y-12 animate-atelier-in">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Primary Viewfinder Column */}
+        <div className="lg:col-span-7 flex flex-col gap-4">
+          <div
+            className={`relative w-full aspect-[3/4] sm:aspect-[4/5] max-h-[76vh] rounded-3xl overflow-hidden bg-[#1B1E1B] border border-[#2C302C] shadow-[0_18px_48px_-24px_rgba(22,23,21,0.45)] ${
+              !cameraActive ? "min-h-[460px]" : ""
+            }`}
+          >
+            {/* Video feed */}
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className={`w-full h-full object-cover transition-opacity duration-300 ${
+                cameraActive ? "opacity-100" : "opacity-0 pointer-events-none"
+              } ${facingMode === "user" ? "-scale-x-100" : ""}`}
+            />
+
+            {/* Live precision caliper canvas */}
+            {cameraActive && (
+              <canvas
+                ref={overlayCanvasRef}
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              />
+            )}
+
+            {/* Pre-launch editorial studio portrait state */}
+            {!cameraActive && (
+              <div className="absolute inset-0">
+                <img
+                  src="/images/hero-scanner.jpg"
+                  alt="نمونه وضعیت استاندارد تمام‌رخ برای تشخیص فرم صورت"
+                  className="w-full h-full object-cover object-[center_22%] -translate-y-[8%] scale-[1.06]"
+                />
+
+                {/* Subtle atmospheric gradient scrim for crisp legibility */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#111411] via-[#111411]/35 via-35% to-[#111411]/25"
+                />
+
+                {/* Subtle biometric framing brackets & animated caliper preview */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-[7%] bottom-[38%] flex items-center justify-center pointer-events-none"
+                >
+                  <svg
+                    viewBox="0 0 260 320"
+                    fill="none"
+                    className="w-[56%] max-w-[270px] h-auto animate-reticle"
+                  >
+                    {/* Corner viewfinder brackets */}
+                    <path d="M22 64V34C22 26 28 20 36 20H66" stroke="#FFFFFF" strokeWidth="1.75" strokeOpacity="0.72" strokeLinecap="round" />
+                    <path d="M238 64V34C238 26 232 20 224 20H194" stroke="#FFFFFF" strokeWidth="1.75" strokeOpacity="0.72" strokeLinecap="round" />
+                    <path d="M22 256V286C22 294 28 300 36 300H66" stroke="#FFFFFF" strokeWidth="1.75" strokeOpacity="0.72" strokeLinecap="round" />
+                    <path d="M238 256V286C238 294 232 300 224 300H194" stroke="#FFFFFF" strokeWidth="1.75" strokeOpacity="0.72" strokeLinecap="round" />
+
+                    {/* Soft face ellipse & anthropometric vertical axis */}
+                    <ellipse cx="130" cy="176" rx="76" ry="122" stroke="#FFFFFF" strokeOpacity="0.3" strokeWidth="1.1" strokeDasharray="5 5" />
+                    <line x1="130" y1="50" x2="130" y2="298" stroke="#FFFFFF" strokeOpacity="0.32" strokeWidth="1" strokeDasharray="3 4" />
+                    {/* Forehead line */}
+                    <line x1="76" y1="86" x2="184" y2="86" stroke="#FFFFFF" strokeOpacity="0.86" strokeWidth="1.35" />
+                    <circle cx="76" cy="86" r="2.6" fill="#FFFFFF" />
+                    <circle cx="184" cy="86" r="2.6" fill="#FFFFFF" />
+                    {/* Cheekbone accent line */}
+                    <line x1="58" y1="164" x2="202" y2="164" stroke="#34D399" strokeOpacity="0.95" strokeWidth="1.85" />
+                    <circle cx="58" cy="164" r="3" fill="#34D399" />
+                    <circle cx="202" cy="164" r="3" fill="#34D399" />
+                    {/* Jawline warm brass line */}
+                    <line x1="78" y1="268" x2="182" y2="268" stroke="#EAB308" strokeOpacity="0.92" strokeWidth="1.45" />
+                    <circle cx="78" cy="268" r="2.6" fill="#EAB308" />
+                    <circle cx="182" cy="268" r="2.6" fill="#EAB308" />
+                  </svg>
+                </div>
+
+                {/* Top quiet legend */}
+                <div className="absolute top-4 inset-x-4 flex items-center justify-between text-[11px] text-white/85">
+                  <span className="inline-flex items-center gap-1.5 backdrop-blur-sm bg-black/35 px-2.5 py-1 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />
+                    <span>۴۷۸ نقطه سه‌بعدی چهره</span>
+                  </span>
+                  <span className="backdrop-blur-sm bg-black/35 px-2.5 py-1 rounded-full">
+                    بدون نیاز به نصب
+                  </span>
+                </div>
+
+                {/* Bottom content & primary CTAs */}
+                <div className="absolute bottom-0 inset-x-0 p-5 sm:p-7 flex flex-col items-start text-right">
+                  {uploadingPhoto && (
+                    <div className="mb-3 inline-flex items-center gap-2 text-xs text-white bg-[#0F5C4D] px-3 py-1.5 rounded-full">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>در حال تحلیل تصویر انتخاب‌شده...</span>
+                    </div>
+                  )}
+
+                  <h1 className="text-2xl sm:text-[28px] font-extrabold text-white leading-snug mb-1.5">
+                    اسکن دقیق فرم صورت با دوربین
+                  </h1>
+                  <p className="text-xs sm:text-sm text-white/82 max-w-md leading-relaxed mb-4">
+                    محاسبه هندسی پیشانی، گونه‌ها و خط فک همراه با پیشنهاد عینک، مدل ریش و مدل موی اختصاصی شما.
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full max-w-md">
+                    <button
+                      type="button"
+                      onClick={() => startCamera(facingMode)}
+                      disabled={uploadingPhoto || isAnalyzingExternal}
+                      className="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>روشن کردن دوربین</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingPhoto || isAnalyzingExternal}
+                      className="min-h-[48px] px-5 py-3 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/20 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                      <span>انتخاب از گالری</span>
+                    </button>
+                  </div>
+
+                  <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-white/70">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
+                    <span>پردازش نقاط چهره روی دستگاه انجام می‌شود · تصاویر عمومی ذخیره نمی‌شوند</span>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Top overlay bar when camera is active */}
+            {cameraActive && (
+              <div className="absolute top-0 inset-x-0 p-3.5 sm:p-4 bg-gradient-to-b from-black/75 via-black/35 to-transparent flex items-center justify-between gap-3">
+                <div className="text-xs sm:text-sm font-medium text-white leading-snug">
+                  {modelState === "loading" ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      در حال بارگذاری سنسور نقاط چهره...
+                    </span>
+                  ) : (
+                    alignment.primaryHint
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCalipers((v) => !v)}
+                    title={showCalipers ? "مخفی کردن خطوط اندازه‌گیری" : "نمایش خطوط اندازه‌گیری"}
+                    aria-label={showCalipers ? "مخفی کردن خطوط اندازه‌گیری" : "نمایش خطوط اندازه‌گیری"}
+                    className="min-h-[44px] min-w-[44px] rounded-xl bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-colors cursor-pointer"
+                  >
+                    {showCalipers ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleCameraFacing}
+                    title="تعویض دوربین جلو و عقب"
+                    aria-label="تعویض دوربین جلو و عقب"
+                    className="min-h-[44px] min-w-[44px] rounded-xl bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-colors cursor-pointer"
+                  >
+                    <FlipHorizontal2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Bottom thumb-zone camera controls when active */}
+            {cameraActive && (
+              <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
+                {/* Auto-capture countdown bar */}
+                {holdProgress > 0 && (
+                  <div className="mb-3 max-w-xs mx-auto">
+                    <div className="h-1.5 w-full bg-white/20 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#34D399] transition-transform duration-75 origin-right"
+                        style={{ transform: `scaleX(${holdProgress})` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-4 max-w-sm mx-auto">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white text-xs font-medium flex items-center justify-center gap-1.5 backdrop-blur-sm transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                    <span className="hidden sm:inline">گالری</span>
+                  </button>
+
+                  {/* Primary Shutter Trigger */}
+                  <button
+                    type="button"
+                    onClick={() => captureFromVideo("manual")}
+                    disabled={modelState === "loading"}
+                    aria-label="ثبت تصویر و تحلیل فرم صورت"
+                    className="relative w-16 h-16 rounded-full bg-white p-1.5 shadow-lg active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
+                  >
+                    <span
+                      className={`block w-full h-full rounded-full border-2 transition-colors ${
+                        alignment.allReady
+                          ? "bg-[#0F5C4D] border-[#0F5C4D]"
+                          : "bg-[#161715] border-[#161715]"
+                      }`}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAutoCapture((v) => !v)}
+                    className={`min-h-[44px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 backdrop-blur-sm transition-colors cursor-pointer whitespace-nowrap ${
+                      autoCapture
+                        ? "bg-[#0F5C4D] text-white"
+                        : "bg-white/12 text-white/85 hover:bg-white/20"
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{autoCapture ? "ثبت خودکار" : "ثبت دستی"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Hidden file input for photo upload */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleFileUpload}
+            className="hidden"
           />
 
-          {/* Live precision caliper canvas */}
-          {cameraActive && (
-            <canvas
-              ref={overlayCanvasRef}
-              className="absolute inset-0 w-full h-full pointer-events-none"
-            />
-          )}
-
-          {/* Pre-launch studio state */}
-          {!cameraActive && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 sm:p-10 text-center">
-              <div className="w-16 h-16 rounded-2xl bg-white/8 border border-white/12 flex items-center justify-center mb-5 text-white">
-                {uploadingPhoto ? (
-                  <Loader2 className="w-7 h-7 animate-spin" />
-                ) : (
-                  <ScanFace className="w-8 h-8 stroke-[1.6]" />
-                )}
-              </div>
-
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight mb-2.5">
-                اسکن دقیق فرم صورت با دوربین
-              </h1>
-              <p className="text-sm text-[#B8BAB3] max-w-md leading-relaxed mb-7">
-                اندازه‌گیری زنده ۴۷۸ نقطه چهره برای محاسبه نسبت پیشانی، گونه‌ها و خط فک همراه با تطبیق هوشمند خط رویش مو.
-              </p>
-
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-sm">
-                <button
-                  type="button"
-                  onClick={() => startCamera(facingMode)}
-                  disabled={uploadingPhoto || isAnalyzingExternal}
-                  className="w-full sm:w-auto flex-1 min-h-[48px] px-6 py-3 rounded-xl bg-[#0F5C4D] hover:bg-[#13725F] active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>روشن کردن دوربین</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingPhoto || isAnalyzingExternal}
-                  className="w-full sm:w-auto min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/16 active:scale-[0.98] text-white text-sm font-medium flex items-center justify-center gap-2 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                >
-                  <ImagePlus className="w-4 h-4" />
-                  <span>انتخاب از گالری</span>
-                </button>
-              </div>
-
-              <p className="mt-6 text-xs text-[#8E9189]">
-                پردازش نقاط چهره روی دستگاه انجام می‌شود · تصاویر ذخیره عمومی نمی‌شوند
-              </p>
-            </div>
-          )}
-
-          {/* Top overlay bar when camera is active */}
-          {cameraActive && (
-            <div className="absolute top-0 inset-x-0 p-3.5 sm:p-4 bg-gradient-to-b from-black/75 via-black/35 to-transparent flex items-center justify-between gap-3">
-              <div className="text-xs sm:text-sm font-medium text-white leading-snug">
-                {modelState === "loading" ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    در حال بارگذاری سنسور نقاط چهره...
-                  </span>
-                ) : (
-                  alignment.primaryHint
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowCalipers((v) => !v)}
-                  title={showCalipers ? "مخفی کردن خطوط اندازه‌گیری" : "نمایش خطوط اندازه‌گیری"}
-                  aria-label={showCalipers ? "مخفی کردن خطوط اندازه‌گیری" : "نمایش خطوط اندازه‌گیری"}
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-colors cursor-pointer"
-                >
-                  {showCalipers ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleCameraFacing}
-                  title="تعویض دوربین جلو و عقب"
-                  aria-label="تعویض دوربین جلو و عقب"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-colors cursor-pointer"
-                >
-                  <FlipHorizontal2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Bottom thumb-zone camera controls when active */}
-          {cameraActive && (
-            <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
-              {/* Auto-capture countdown bar */}
-              {holdProgress > 0 && (
-                <div className="mb-3 max-w-xs mx-auto">
-                  <div className="h-1.5 w-full bg-white/20 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#34D399] transition-transform duration-75 origin-right"
-                      style={{ transform: `scaleX(${holdProgress})` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-4 max-w-sm mx-auto">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white text-xs font-medium flex items-center justify-center gap-1.5 backdrop-blur-sm transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <ImagePlus className="w-4 h-4" />
-                  <span className="hidden sm:inline">گالری</span>
-                </button>
-
-                {/* Primary Shutter Trigger */}
-                <button
-                  type="button"
-                  onClick={() => captureFromVideo("manual")}
-                  disabled={modelState === "loading"}
-                  aria-label="ثبت تصویر و تحلیل فرم صورت"
-                  className="relative w-16 h-16 rounded-full bg-white p-1.5 shadow-lg active:scale-95 transition-transform cursor-pointer disabled:opacity-50"
-                >
-                  <span
-                    className={`block w-full h-full rounded-full border-2 transition-colors ${
-                      alignment.allReady
-                        ? "bg-[#0F5C4D] border-[#0F5C4D]"
-                        : "bg-[#141513] border-[#141513]"
-                    }`}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAutoCapture((v) => !v)}
-                  className={`min-h-[44px] px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 backdrop-blur-sm transition-colors cursor-pointer whitespace-nowrap ${
-                    autoCapture
-                      ? "bg-[#0F5C4D] text-white"
-                      : "bg-white/12 text-white/85 hover:bg-white/20"
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{autoCapture ? "ثبت خودکار" : "ثبت دستی"}</span>
-                </button>
-              </div>
+          {/* Error alert */}
+          {cameraError && (
+            <div
+              role="alert"
+              className="flex items-start gap-3 p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-sm"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className="flex-1 leading-relaxed">{cameraError}</div>
+              <button
+                type="button"
+                onClick={() => startCamera(facingMode)}
+                className="shrink-0 min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-[#FECACA] text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                تلاش مجدد
+              </button>
             </div>
           )}
         </div>
 
-        {/* Hidden file input for photo upload */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={handleFileUpload}
-          className="hidden"
-        />
-
-        {/* Error alert */}
-        {cameraError && (
-          <div
-            role="alert"
-            className="flex items-start gap-3 p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-sm"
-          >
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <div className="flex-1 leading-relaxed">{cameraError}</div>
-            <button
-              type="button"
-              onClick={() => startCamera(facingMode)}
-              className="shrink-0 min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-[#FECACA] text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer whitespace-nowrap"
+        {/* Right Column: Live Alignment Telemetry, Style Mode & Accuracy Tips */}
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          {/* Style preference segmented selector */}
+          <section className="atelier-card rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-sm font-bold text-[#161715]">
+                نوع پیشنهادهای استایل پس از تشخیص
+              </h2>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="نوع پیشنهاد استایل"
+              className="grid grid-cols-3 gap-1 p-1 bg-[#EFECE6] rounded-xl"
             >
-              تلاش مجدد
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Right Column: Live Alignment Telemetry, Style Mode & Accuracy Tips */}
-      <div className="lg:col-span-5 flex flex-col gap-6">
-        {/* Style preference segmented selector */}
-        <section className="bg-white rounded-2xl border border-[#E5E5E0] p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-sm font-semibold text-[#141513]">
-              نوع پیشنهادهای استایل پس از تشخیص
-            </h2>
-          </div>
-          <div
-            role="radiogroup"
-            aria-label="نوع پیشنهاد استایل"
-            className="grid grid-cols-3 gap-1.5 p-1 bg-[#F2F2EE] rounded-xl"
-          >
-            {(
-              [
-                { id: "neutral", label: "عمومی" },
-                { id: "female", label: "زنانه" },
-                { id: "male", label: "مردانه" },
-              ] as const
-            ).map((opt) => {
-              const active = stylePreference === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onStylePreferenceChange(opt.id)}
-                  className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    active
-                      ? "bg-white text-[#141513] shadow-xs"
-                      : "text-[#575854] hover:text-[#141513]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Live Precision Alignment Checklist */}
-        <section className="bg-white rounded-2xl border border-[#E5E5E0] p-5">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="text-sm font-semibold text-[#141513]">
-              کنترل دقت اندازه‌گیری
-            </h2>
-            <span className="text-xs text-[#6B6D67]">
-              {cameraActive
-                ? alignment.allReady
-                  ? "آماده ثبت"
-                  : "در حال تنظیم"
-                : "منتظر دوربین"}
-            </span>
-          </div>
-
-          <div className="divide-y divide-[#EFEFEA]">
-            {alignmentChecks.map((item) => (
-              <div
-                key={item.key}
-                className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                      item.ok
-                        ? "bg-[#0F5C4D] text-white"
-                        : "bg-[#EFEFEA] text-[#8E9189]"
+              {(
+                [
+                  { id: "neutral", label: "عمومی" },
+                  { id: "female", label: "زنانه" },
+                  { id: "male", label: "مردانه" },
+                ] as const
+              ).map((opt) => {
+                const active = stylePreference === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onStylePreferenceChange(opt.id)}
+                    className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? "bg-white text-[#161715] font-semibold shadow-xs"
+                        : "text-[#555650] hover:text-[#161715]"
                     }`}
                   >
-                    <Check className="w-3 h-3 stroke-[2.5]" />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Live Precision Alignment Checklist */}
+          <section className="atelier-card rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="text-sm font-bold text-[#161715]">
+                کنترل دقت اندازه‌گیری
+              </h2>
+              <span
+                className={`text-xs font-medium inline-flex items-center gap-1.5 ${
+                  cameraActive && alignment.allReady ? "text-[#0F5C4D]" : "text-[#75766F]"
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    cameraActive
+                      ? alignment.allReady
+                        ? "bg-[#0F5C4D]"
+                        : "bg-[#A87F43]"
+                      : "bg-[#C9C5BC]"
+                  }`}
+                />
+                {cameraActive
+                  ? alignment.allReady
+                    ? "آماده ثبت"
+                    : "در حال تنظیم"
+                  : "منتظر دوربین"}
+              </span>
+            </div>
+
+            <div className="divide-y divide-[#ECE9E2]">
+              {alignmentChecks.map((item) => (
+                <div
+                  key={item.key}
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                        item.ok
+                          ? "bg-[#0F5C4D] text-white"
+                          : "bg-[#EFECE6] text-[#8E9189]"
+                      }`}
+                    >
+                      <Check className="w-3 h-3 stroke-[2.5]" />
+                    </span>
+                    <span className="text-sm text-[#2D2F2B]">{item.label}</span>
+                  </div>
+                  <span className="text-xs font-mono tabular-nums text-[#555650]">
+                    {item.value}
                   </span>
-                  <span className="text-sm text-[#2D2F2B]">{item.label}</span>
                 </div>
-                <span className="text-xs font-mono tabular-nums text-[#575854]">
-                  {item.value}
+              ))}
+            </div>
+
+            {/* Live geometric proportion readout when tracking */}
+            {liveRatios && (
+              <div className="mt-5 pt-4 border-t border-[#ECE9E2]">
+                <div className="text-xs font-medium text-[#75766F] mb-3">
+                  قرائت زنده تناسبات هندسی چهره
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                    <div className="text-xs text-[#75766F] mb-1">نسبت طول به عرض</div>
+                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                      {formatFaNumber(liveRatios.lengthToWidth, 2)}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                    <div className="text-xs text-[#75766F] mb-1">زاویه استخوان فک</div>
+                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                      {formatFaNumber(liveRatios.jawAngle, 0)}°
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                    <div className="text-xs text-[#75766F] mb-1">پیشانی به گونه</div>
+                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                      {formatFaNumber(liveRatios.foreheadToCheek * 100, 0)}٪
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F6F5F1]">
+                    <div className="text-xs text-[#75766F] mb-1">فک به گونه</div>
+                    <div className="text-base font-bold font-mono tabular-nums text-[#161715]">
+                      {formatFaNumber(liveRatios.jawToCheek * 100, 0)}٪
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Practical accuracy protocol */}
+          <section className="atelier-card rounded-2xl p-5">
+            <h2 className="text-sm font-bold text-[#161715] mb-3.5">
+              سه نکته برای حداکثر دقت تشخیص
+            </h2>
+            <ol className="space-y-3 text-sm text-[#4A4C47] leading-relaxed">
+              <li className="flex items-start gap-2.5">
+                <span className="text-xs font-mono tabular-nums font-semibold text-[#A87F43] mt-1 shrink-0">
+                  ۰۱.
+                </span>
+                <span>
+                  موها را از روی پیشانی و شقیقه‌ها کنار بزنید تا خط رویش مو کاملاً دیده شود.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="text-xs font-mono tabular-nums font-semibold text-[#A87F43] mt-1 shrink-0">
+                  ۰۲.
+                </span>
+                <span>
+                  گوشی را در فاصله حدود ۷۰ سانتی‌متری و هم‌سطح چشم‌ها نگه دارید تا لنز واید تصویر را کشیده نکند.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="text-xs font-mono tabular-nums font-semibold text-[#A87F43] mt-1 shrink-0">
+                  ۰۳.
+                </span>
+                <span>
+                  با حالت چهره خنثی و در نور طبیعی مستقیم روبه‌روی دوربین قرار بگیرید.
+                </span>
+              </li>
+            </ol>
+
+            {cameraActive && (
+              <div className="mt-4 pt-4 border-t border-[#ECE9E2] flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#555650]">
+                  <Sun className="w-3.5 h-3.5 text-[#A87F43]" />
+                  <span>می‌توانید هر زمان دکمه ثبت را دستی بزنید</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="min-h-[40px] px-2 text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  بستن دوربین
+                </button>
+              </div>
+            )}
+          </section>
+
+          {!cameraActive && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#75766F] px-1">
+              <div className="inline-flex items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-0.5 bg-[#34D399] rounded-full" />
+                  گونه
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-0.5 bg-[#75766F] rounded-full" />
+                  پیشانی
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-0.5 bg-[#EAB308] rounded-full" />
+                  فک
                 </span>
               </div>
-            ))}
-          </div>
-
-          {/* Live geometric proportion readout when tracking */}
-          {liveRatios && (
-            <div className="mt-5 pt-4 border-t border-[#EFEFEA]">
-              <div className="text-xs font-medium text-[#6B6D67] mb-3">
-                قرائت زنده تناسبات هندسی چهره
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-[#F7F7F5]">
-                  <div className="text-xs text-[#6B6D67] mb-1">نسبت طول به عرض</div>
-                  <div className="text-base font-bold font-mono tabular-nums text-[#141513]">
-                    {formatFaNumber(liveRatios.lengthToWidth, 2)}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-[#F7F7F5]">
-                  <div className="text-xs text-[#6B6D67] mb-1">زاویه استخوان فک</div>
-                  <div className="text-base font-bold font-mono tabular-nums text-[#141513]">
-                    {formatFaNumber(liveRatios.jawAngle, 0)}°
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-[#F7F7F5]">
-                  <div className="text-xs text-[#6B6D67] mb-1">پیشانی به گونه</div>
-                  <div className="text-base font-bold font-mono tabular-nums text-[#141513]">
-                    {formatFaNumber(liveRatios.foreheadToCheek * 100, 0)}٪
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-[#F7F7F5]">
-                  <div className="text-xs text-[#6B6D67] mb-1">فک به گونه</div>
-                  <div className="text-base font-bold font-mono tabular-nums text-[#141513]">
-                    {formatFaNumber(liveRatios.jawToCheek * 100, 0)}٪
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Practical accuracy protocol */}
-        <section className="bg-white rounded-2xl border border-[#E5E5E0] p-5">
-          <h2 className="text-sm font-semibold text-[#141513] mb-3.5">
-            سه نکته برای حداکثر دقت تشخیص
-          </h2>
-          <ol className="space-y-2.5 text-sm text-[#4A4C47] leading-relaxed">
-            <li className="flex items-start gap-2.5">
-              <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] mt-1">
-                ۰۱.
-              </span>
-              <span>
-                موها را از روی پیشانی و شقیقه‌ها کنار بزنید تا خط رویش مو کاملاً دیده شود.
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] mt-1">
-                ۰۲.
-              </span>
-              <span>
-                گوشی را در فاصله حدود ۷۰ سانتی‌متری (کشیدگی دست در حالت سلفی) و هم‌سطح چشم‌ها نگه دارید تا لنز واید تصویر را موج‌دار یا کشیده نکند.
-              </span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span className="text-xs font-mono tabular-nums font-semibold text-[#0F5C4D] mt-1">
-                ۰۳.
-              </span>
-              <span>
-                با حالت چهره خنثی (بدون لبخند عمیق) و در نور طبیعی مستقیم روبه‌روی دوربین قرار بگیرید.
-              </span>
-            </li>
-          </ol>
-
-          {cameraActive && (
-            <div className="mt-4 pt-4 border-t border-[#EFEFEA] flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#575854]">
-                <Sun className="w-3.5 h-3.5" />
-                <span>می‌توانید هر زمان دکمه ثبت را دستی بزنید</span>
-              </span>
               <button
                 type="button"
-                onClick={stopCamera}
-                className="min-h-[40px] px-2 text-xs font-medium text-[#991B1B] hover:underline cursor-pointer whitespace-nowrap"
+                onClick={() => startCamera(facingMode)}
+                className="min-h-[36px] px-2 inline-flex items-center gap-1 font-semibold text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
               >
-                بستن دوربین
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>راه‌اندازی سریع</span>
               </button>
             </div>
           )}
-        </section>
-
-        {!cameraActive && (
-          <div className="flex items-center justify-between text-xs text-[#6B6D67] px-1">
-            <span>خط سبز: عرض گونه · خط سفید: پیشانی · خط طلایی: فک</span>
-            <button
-              type="button"
-              onClick={() => startCamera(facingMode)}
-              className="min-h-[40px] px-2 inline-flex items-center gap-1 font-medium text-[#0F5C4D] hover:underline cursor-pointer whitespace-nowrap"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>راه‌اندازی سریع</span>
-            </button>
-          </div>
-        )}
+        </div>
       </div>
+
+      {/* Editorial Style Guides Discovery Strip (Visible when camera is off) */}
+      {!cameraActive && (
+        <section aria-labelledby="explore-guides-heading" className="space-y-4">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2
+                id="explore-guides-heading"
+                className="text-lg sm:text-xl font-bold text-[#161715] tracking-tight"
+              >
+                راهنماهای تخصصی استایل رخ‌سنج
+              </h2>
+              <p className="text-xs sm:text-sm text-[#555650] mt-1">
+                حتی پیش از اسکن دوربین می‌توانید کاتالوگ‌های کامل عینک، ریش، مو و اطلس فرم‌های صورت را بررسی کنید.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {EDITORIAL_GUIDES.map((guide) => (
+              <a
+                key={guide.href}
+                href={guide.href}
+                onClick={(e) => {
+                  if (onNavigate) {
+                    e.preventDefault();
+                    onNavigate(guide.href);
+                  }
+                }}
+                className="group atelier-card atelier-card-hover rounded-2xl overflow-hidden flex flex-col cursor-pointer"
+              >
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#EFECE6]">
+                  <img
+                    src={guide.image}
+                    alt={guide.alt}
+                    loading="lazy"
+                    className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                  />
+                </div>
+                <div className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[#161715] group-hover:text-[#0F5C4D] transition-colors truncate">
+                      {guide.title}
+                    </h3>
+                    <p className="text-xs text-[#75766F] mt-0.5 truncate">
+                      {guide.subtitle}
+                    </p>
+                  </div>
+                  <ArrowLeft className="w-4 h-4 text-[#75766F] group-hover:text-[#0F5C4D] group-hover:-translate-x-0.5 transition-all shrink-0" />
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
