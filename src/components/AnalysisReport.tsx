@@ -63,6 +63,7 @@ import {
 } from "../types/face";
 import { BeardDiagram } from "./BeardDiagram";
 import { GlassesDiagram } from "./GlassesDiagram";
+import { ResponsiveMedia } from "./ResponsiveMedia";
 import { StyleSearchChip } from "./StyleSearchChip";
 import { GlassesTryOnModal } from "./GlassesTryOnModal";
 import { HairDiagram } from "./HairDiagram";
@@ -332,10 +333,13 @@ export function AnalysisReport({
       <div className="atelier-card rounded-3xl overflow-hidden max-w-3xl mx-auto animate-atelier-in">
         <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
           <div className="md:col-span-5 relative min-h-[220px] bg-[#ECE9E2]">
-            <img
-              src="/images/atelier-still-life.jpg"
+            <ResponsiveMedia
+              group="banner"
+              itemKey="atelier_still_life"
+              fallbackSrc="/images/atelier-still-life.jpg"
               alt="فریم عینک، کولیس برنجی و شانه اصلاح روی سنگ آهک گرم"
-              className="w-full h-full object-cover"
+              pictureClassName="block w-full h-full"
+              imgClassName="w-full h-full object-cover"
             />
           </div>
           <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
@@ -883,7 +887,15 @@ export function AnalysisReport({
                 <span className="absolute bottom-2.5 left-3 text-[10px] font-semibold text-[#75766F]">
                   {isChild ? "۰۱ · عینک کودک" : "۰۱ · عینک"}
                 </span>
-                <GlassesDiagram frameKey={topFrameKey} active className="w-40 h-20 sm:w-44 sm:h-24" />
+                <div className="w-40 h-20 sm:w-44 sm:h-24 flex items-center justify-center overflow-hidden">
+                  <ResponsiveMedia
+                    group="glasses"
+                    itemKey={topFrameKey}
+                    alt={personalSteps[0].title}
+                    imgClassName="w-full h-full object-contain"
+                    fallback={<GlassesDiagram frameKey={topFrameKey} active className="w-40 h-20 sm:w-44 sm:h-24" />}
+                  />
+                </div>
               </div>
               <div className="p-4 space-y-2">
                 <h2 className="text-base sm:text-lg font-extrabold text-[#161715] leading-snug">
@@ -956,9 +968,25 @@ export function AnalysisReport({
                   {!hideBeard ? "۰۲ · مدل ریش" : "۰۲ · مدل مو"}
                 </span>
                 {!hideBeard && topBeardItem ? (
-                  <BeardDiagram styleKey={topBeardItem.key} active className="w-24 h-28" />
+                  <div className="w-24 h-28 flex items-center justify-center overflow-hidden rounded-xl">
+                    <ResponsiveMedia
+                      group="beard"
+                      itemKey={topBeardItem.key}
+                      alt={topBeardItem.nameFa}
+                      imgClassName="w-full h-full object-cover rounded-xl"
+                      fallback={<BeardDiagram styleKey={topBeardItem.key} active className="w-24 h-28" />}
+                    />
+                  </div>
                 ) : topHairItem ? (
-                  <HairDiagram styleKey={topHairItem.key} active className="w-24 h-28" />
+                  <div className="w-24 h-28 flex items-center justify-center overflow-hidden rounded-xl">
+                    <ResponsiveMedia
+                      group="hair"
+                      itemKey={topHairItem.key}
+                      alt={topHairItem.nameFa}
+                      imgClassName="w-full h-full object-cover rounded-xl"
+                      fallback={<HairDiagram styleKey={topHairItem.key} active className="w-24 h-28" />}
+                    />
+                  </div>
                 ) : (
                   <Scissors className="w-12 h-12 text-[#0F5C4D]" />
                 )}
@@ -1047,7 +1075,15 @@ export function AnalysisReport({
                     <Shirt className="w-10 h-10 text-[#0F5C4D]" />
                   </div>
                 ) : topHairItem ? (
-                  <HairDiagram styleKey={topHairItem.key} active className="w-24 h-28" />
+                  <div className="w-24 h-28 flex items-center justify-center overflow-hidden rounded-xl">
+                    <ResponsiveMedia
+                      group="hair"
+                      itemKey={topHairItem.key}
+                      alt={topHairItem.nameFa}
+                      imgClassName="w-full h-full object-cover rounded-xl"
+                      fallback={<HairDiagram styleKey={topHairItem.key} active className="w-24 h-28" />}
+                    />
+                  </div>
                 ) : (
                   <Sparkles className="w-12 h-12 text-[#0F5C4D]" />
                 )}
@@ -1756,8 +1792,14 @@ export function AnalysisReport({
               <div className="space-y-3">
                 {rankedGlassesResults.slice(1, 3).map((res) => (
                   <article key={res.item.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-start gap-4">
-                    <div className="w-24 h-14 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1.5">
-                      <GlassesDiagram frameKey={res.item.key} active className="w-20 h-11" />
+                    <div className="w-24 h-14 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1.5 overflow-hidden">
+                      <ResponsiveMedia
+                        group="glasses"
+                        itemKey={res.item.key}
+                        alt={res.item.nameFa}
+                        imgClassName="w-full h-full object-contain"
+                        fallback={<GlassesDiagram frameKey={res.item.key} active className="w-20 h-11" />}
+                      />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1803,8 +1845,14 @@ export function AnalysisReport({
               <div className="space-y-3">
                 {rankedBeardResults.slice(1, 3).map((res) => (
                   <article key={res.item.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-start gap-4">
-                    <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1">
-                      <BeardDiagram styleKey={res.item.key} active className="w-16 h-20" />
+                    <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1 overflow-hidden">
+                      <ResponsiveMedia
+                        group="beard"
+                        itemKey={res.item.key}
+                        alt={res.item.nameFa}
+                        imgClassName="w-full h-full object-cover rounded-lg"
+                        fallback={<BeardDiagram styleKey={res.item.key} active className="w-16 h-20" />}
+                      />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1829,8 +1877,14 @@ export function AnalysisReport({
               <div className="space-y-3">
                 {rankedHairResults.slice(1, 3).map((res) => (
                   <article key={res.item.key} className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#ECE9E2] flex items-start gap-4">
-                    <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1">
-                      <HairDiagram styleKey={res.item.key} active className="w-16 h-20" />
+                    <div className="w-20 h-24 rounded-xl bg-white border border-[#E4E0D8] flex items-center justify-center shrink-0 p-1 overflow-hidden">
+                      <ResponsiveMedia
+                        group="hair"
+                        itemKey={res.item.key}
+                        alt={res.item.nameFa}
+                        imgClassName="w-full h-full object-cover rounded-lg"
+                        fallback={<HairDiagram styleKey={res.item.key} active className="w-16 h-20" />}
+                      />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px]">

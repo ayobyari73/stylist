@@ -27,6 +27,7 @@ import {
   LandmarkKeypoints,
 } from "../types/face";
 import { GlassesDiagram } from "./GlassesDiagram";
+import { ResponsiveMedia } from "./ResponsiveMedia";
 import { StyleSearchChip } from "./StyleSearchChip";
 import { GlassesTryOnModal } from "./GlassesTryOnModal";
 
@@ -135,10 +136,13 @@ export function GlassesAdvisor({
     <div className="space-y-6 animate-atelier-in">
       {/* Editorial Eyewear Hero Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-[#E4E0D8] bg-[#EAE7E0] min-h-[172px] sm:min-h-[200px] flex items-end sm:items-center">
-        <img
-          src="/images/glasses-hero.jpg"
+        <ResponsiveMedia
+          group="banner"
+          itemKey="glasses_hero"
+          fallbackSrc="/images/glasses-hero.jpg"
           alt="فریم‌های عینک طبی و آفتابی دست‌ساز روی سنگ تراورتن"
-          className="absolute inset-0 w-full h-full object-cover object-left"
+          pictureClassName="absolute inset-0 w-full h-full block"
+          imgClassName="w-full h-full object-cover object-left"
         />
         <div
           aria-hidden="true"
@@ -538,11 +542,21 @@ export function GlassesAdvisor({
                   className="flex flex-col sm:flex-row items-start gap-4 pb-6 border-b border-[#ECE9E2] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                 >
                   <div className="shrink-0 p-3 rounded-2xl bg-[#F6F5F1] border border-[#ECE9E2] w-full sm:w-28 flex flex-col items-center justify-center gap-2.5">
-                    <GlassesDiagram
-                      frameKey={frame.key}
-                      active={isTopPick}
-                      className="w-24 h-14"
-                    />
+                    <div className="w-24 h-14 flex items-center justify-center overflow-hidden">
+                      <ResponsiveMedia
+                        group="glasses"
+                        itemKey={frame.key}
+                        alt={frame.nameFa}
+                        imgClassName="w-full h-full object-contain"
+                        fallback={
+                          <GlassesDiagram
+                            frameKey={frame.key}
+                            active={isTopPick}
+                            className="w-24 h-14"
+                          />
+                        }
+                      />
+                    </div>
                     <div className="flex items-center gap-1.5" aria-hidden="true">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#161715]" />
                       <span className="w-2.5 h-2.5 rounded-full bg-[#5C3A21]" />
@@ -702,10 +716,13 @@ export function GlassesAdvisor({
       <section className="atelier-card rounded-3xl overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-4 relative min-h-[200px] bg-[#ECE9E2]">
-            <img
-              src="/images/atelier-still-life.jpg"
+            <ResponsiveMedia
+              group="banner"
+              itemKey="atelier_still_life"
+              fallbackSrc="/images/atelier-still-life.jpg"
               alt="فریم عینک لاک‌پشتی و کولیس اندازه‌گیری برنجی"
-              className="w-full h-full object-cover"
+              pictureClassName="block w-full h-full"
+              imgClassName="w-full h-full object-cover"
             />
           </div>
           <div className="lg:col-span-8 p-5 sm:p-8 flex flex-col justify-center">
@@ -751,11 +768,19 @@ export function GlassesAdvisor({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0">
-                  <GlassesDiagram
-                    frameKey={detailItem.key}
-                    active={detailItem.bestFor.includes(selectedShape)}
-                    className="w-24 h-14"
+                <div className="p-3 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0 w-[120px] h-20 flex items-center justify-center overflow-hidden">
+                  <ResponsiveMedia
+                    group="glasses"
+                    itemKey={detailItem.key}
+                    alt={detailItem.nameFa}
+                    imgClassName="w-full h-full object-contain"
+                    fallback={
+                      <GlassesDiagram
+                        frameKey={detailItem.key}
+                        active={detailItem.bestFor.includes(selectedShape)}
+                        className="w-24 h-14"
+                      />
+                    }
                   />
                 </div>
                 <div>

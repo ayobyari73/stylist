@@ -201,6 +201,75 @@ function saveJsonArrayFile<T>(filePath: string, data: T[]): void {
 
 const savedLeads: SavedLeadEntry[] = loadJsonArrayFile<SavedLeadEntry>(LEADS_FILE);
 const savedFeedback: SavedFeedbackEntry[] = loadJsonArrayFile<SavedFeedbackEntry>(FEEDBACK_FILE);
+
+type MediaGroupKey = "glasses" | "beard" | "hair" | "banner";
+const VALID_MEDIA_GROUPS = new Set<MediaGroupKey>(["glasses", "beard", "hair", "banner"]);
+const SAFE_MEDIA_KEY_RE = /^[a-z0-9_-]{1,64}$/;
+const MEDIA_DIR = path.join(DATA_DIR, "media");
+const MEDIA_MANIFEST_FILE = path.join(DATA_DIR, "media-manifest.json");
+const MAX_MEDIA_VARIANT_BYTES = 1_500_000;
+
+interface MediaManifestEntry {
+  mobile: string;
+  tablet: string;
+  desktop: string;
+  mobileBytes: number;
+  tabletBytes: number;
+  desktopBytes: number;
+  updatedAt: string;
+  mimeType: string;
+}
+
+interface MediaManifestStore {
+  version: number;
+  entries: Record<string, MediaManifestEntry>;
+}
+
+function loadMediaManifestStore(): MediaManifestStore {
+  try {
+    if (!fs.existsSync(MEDIA_MANIFEST_FILE)) {
+      return { version: Date.now(), entries: {} };
+    }
+    const raw = fs.readFileSync(MEDIA_MANIFEST_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.entries === "object" && parsed.entries !== null) {
+      return {
+        version: Number(parsed.version || Date.now()),
+        entries: parsed.entries as Record<string, MediaManifestEntry>,
+      };
+    }
+  } catch {
+    // Fallback to empty manifest
+  }
+  return { version: Date.now(), entries: {} };
+}
+
+function saveMediaManifestStore(store: MediaManifestStore): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(MEDIA_MANIFEST_FILE, JSON.stringify(store, null, 2), "utf8");
+  } catch (err) {
+    console.warn("Could not persist media manifest:", err);
+  }
+}
+
+function parseMediaDataUrl(
+  dataUrl: unknown
+): { buffer: Buffer; ext: "webp" | "jpg" | "png"; mimeType: string } | null {
+  if (typeof dataUrl !== "string") return null;
+  const match = dataUrl.match(/^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+  const mimeType = match[1];
+  const ext: "webp" | "jpg" | "png" =
+    mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : "jpg";
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > MAX_MEDIA_VARIANT_BYTES) return null;
+  return { buffer, ext, mimeType };
+}
+
+const mediaManifest: MediaManifestStore = loadMediaManifestStore();
 const publicPostRateMap = new Map<string, { count: number; resetAt: number }>();
 
 function checkPublicPostLimit(key: string, maxPerTenMin = 20): boolean {
@@ -1669,6 +1738,122 @@ async function startServer() {
     serverBehaviorLogs.length = 0;
     installedPwaDevices.clear();
     res.json({ cleared: true });
+  });
+
+  // Public lightweight media manifest endpoint (always fresh for live admin edits)
+  app.get("/api/media/manifest", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.json(mediaManifest);
+  });
+
+  // Public immutable responsive media serving endpoint
+  app.get("/api/media/:group/:key/:file", (req, res) => {
+    const group = String(req.params.group || "") as MediaGroupKey;
+    const key = String(req.params.key || "");
+    const file = String(req.params.file || "");
+    if (
+      !VALID_MEDIA_GROUPS.has(group) ||
+      !SAFE_MEDIA_KEY_RE.test(key) ||
+      !/^(mobile|tablet|desktop)\.(webp|jpg|png)$/.test(file)
+    ) {
+      res.status(400).end();
+      return;
+    }
+    const targetPath = path.join(MEDIA_DIR, group, key, file);
+    if (!fs.existsSync(targetPath)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.sendFile(targetPath);
+  });
+
+  // Strictly admin-protected responsive media upload (3 WebP/JPG variants)
+  app.post("/api/admin/media", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز؛ فقط ادمین مجاز به تغییر عکس‌ها است." });
+      return;
+    }
+    const group = String(req.body?.group || "") as MediaGroupKey;
+    const key = String(req.body?.key || "");
+    if (!VALID_MEDIA_GROUPS.has(group) || !SAFE_MEDIA_KEY_RE.test(key)) {
+      res.status(400).json({ error: "شناسه عکس یا دسته‌بندی نامعتبر است." });
+      return;
+    }
+    const mobile = parseMediaDataUrl(req.body?.mobileDataUrl);
+    const tablet = parseMediaDataUrl(req.body?.tabletDataUrl);
+    const desktop = parseMediaDataUrl(req.body?.desktopDataUrl);
+    if (!mobile || !tablet || !desktop) {
+      res.status(400).json({ error: "فرمت یا حجم نسخه‌های تصویر نامعتبر است (حداکثر ۱.۵ مگابایت)." });
+      return;
+    }
+
+    try {
+      const slotDir = path.join(MEDIA_DIR, group, key);
+      fs.mkdirSync(slotDir, { recursive: true });
+      // Remove stale old extensions if format switched
+      for (const existing of fs.readdirSync(slotDir)) {
+        if (/^(mobile|tablet|desktop)\.(webp|jpg|png)$/.test(existing)) {
+          fs.unlinkSync(path.join(slotDir, existing));
+        }
+      }
+
+      const mFile = `mobile.${mobile.ext}`;
+      const tFile = `tablet.${tablet.ext}`;
+      const dFile = `desktop.${desktop.ext}`;
+      fs.writeFileSync(path.join(slotDir, mFile), mobile.buffer);
+      fs.writeFileSync(path.join(slotDir, tFile), tablet.buffer);
+      fs.writeFileSync(path.join(slotDir, dFile), desktop.buffer);
+
+      const v = Date.now();
+      const entry: MediaManifestEntry = {
+        mobile: `/api/media/${group}/${key}/${mFile}?v=${v}`,
+        tablet: `/api/media/${group}/${key}/${tFile}?v=${v}`,
+        desktop: `/api/media/${group}/${key}/${dFile}?v=${v}`,
+        mobileBytes: mobile.buffer.length,
+        tabletBytes: tablet.buffer.length,
+        desktopBytes: desktop.buffer.length,
+        updatedAt: new Date(v).toISOString(),
+        mimeType: mobile.mimeType,
+      };
+      mediaManifest.version = v;
+      mediaManifest.entries[`${group}:${key}`] = entry;
+      saveMediaManifestStore(mediaManifest);
+
+      res.json({ ok: true, entry });
+    } catch (err) {
+      console.warn("Could not save media variants:", err);
+      res.status(500).json({ error: "خطا در ذخیره‌سازی تصویر روی سرور." });
+    }
+  });
+
+  // Strictly admin-protected reset-to-default endpoint
+  app.delete("/api/admin/media/:group/:key", (req, res) => {
+    const auth = verifyAdminBearerToken(req.headers.authorization);
+    if (!auth.valid) {
+      res.status(401).json({ error: "دسترسی غیرمجاز." });
+      return;
+    }
+    const group = String(req.params.group || "") as MediaGroupKey;
+    const key = String(req.params.key || "");
+    if (!VALID_MEDIA_GROUPS.has(group) || !SAFE_MEDIA_KEY_RE.test(key)) {
+      res.status(400).json({ error: "شناسه نامعتبر است." });
+      return;
+    }
+    try {
+      const slotDir = path.join(MEDIA_DIR, group, key);
+      if (fs.existsSync(slotDir)) {
+        fs.rmSync(slotDir, { recursive: true, force: true });
+      }
+      delete mediaManifest.entries[`${group}:${key}`];
+      mediaManifest.version = Date.now();
+      saveMediaManifestStore(mediaManifest);
+      res.json({ ok: true });
+    } catch (err) {
+      console.warn("Could not delete media entry:", err);
+      res.status(500).json({ error: "خطا در حذف تصویر." });
+    }
   });
 
   const escapeHtml = (value: string) =>

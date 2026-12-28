@@ -21,6 +21,7 @@ import {
 import { FACE_SHAPES, FACE_SHAPE_ORDER, formatFaNumber } from "../data/faceShapes";
 import { AiBeardGuide, BeardStyleKey, FaceShapeId } from "../types/face";
 import { BeardDiagram } from "./BeardDiagram";
+import { ResponsiveMedia } from "./ResponsiveMedia";
 import { StyleSearchChip } from "./StyleSearchChip";
 
 interface BeardAdvisorProps {
@@ -135,10 +136,13 @@ export function BeardAdvisor({
     <div className="space-y-6 animate-atelier-in">
       {/* Editorial Grooming Hero Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-[#E4E0D8] bg-[#E8E4DC] min-h-[172px] sm:min-h-[200px] flex items-end sm:items-center">
-        <img
-          src="/images/beard-hero.jpg"
+        <ResponsiveMedia
+          group="banner"
+          itemKey="beard_hero"
+          fallbackSrc="/images/beard-hero.jpg"
           alt="پرتره مدل ریش کوتاه مربعی مرتب در استودیو"
-          className="absolute inset-0 w-full h-full object-cover object-left"
+          pictureClassName="absolute inset-0 w-full h-full block"
+          imgClassName="w-full h-full object-cover object-left"
         />
         <div
           aria-hidden="true"
@@ -531,11 +535,21 @@ export function BeardAdvisor({
                   className="flex items-start gap-4 pb-6 border-b border-[#ECE9E2] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                 >
                   <div className="shrink-0 p-2 rounded-2xl bg-[#F6F5F1] border border-[#ECE9E2]">
-                    <BeardDiagram
-                      styleKey={beard.key}
-                      active={isTopPick}
-                      className="w-16 h-24 sm:w-20 sm:h-28"
-                    />
+                    <div className="w-16 h-24 sm:w-20 sm:h-28 flex items-center justify-center overflow-hidden rounded-xl">
+                      <ResponsiveMedia
+                        group="beard"
+                        itemKey={beard.key}
+                        alt={beard.nameFa}
+                        imgClassName="w-full h-full object-cover rounded-xl"
+                        fallback={
+                          <BeardDiagram
+                            styleKey={beard.key}
+                            active={isTopPick}
+                            className="w-16 h-24 sm:w-20 sm:h-28"
+                          />
+                        }
+                      />
+                    </div>
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-2.5">
@@ -699,11 +713,19 @@ export function BeardAdvisor({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-4">
-                <div className="p-2.5 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0">
-                  <BeardDiagram
-                    styleKey={detailItem.key}
-                    active={detailItem.bestFor.includes(selectedShape)}
-                    className="w-16 h-24"
+                <div className="p-2.5 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0 w-[84px] h-[116px] flex items-center justify-center overflow-hidden">
+                  <ResponsiveMedia
+                    group="beard"
+                    itemKey={detailItem.key}
+                    alt={detailItem.nameFa}
+                    imgClassName="w-full h-full object-cover rounded-xl"
+                    fallback={
+                      <BeardDiagram
+                        styleKey={detailItem.key}
+                        active={detailItem.bestFor.includes(selectedShape)}
+                        className="w-16 h-24"
+                      />
+                    }
                   />
                 </div>
                 <div>

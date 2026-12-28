@@ -3,6 +3,7 @@ import { Glasses, Scissors } from "lucide-react";
 import { FACE_SHAPES, FACE_SHAPE_ORDER, formatFaNumber } from "../data/faceShapes";
 import { FaceShapeId, FacialMetrics } from "../types/face";
 import { ShapeDiagram } from "./ShapeDiagram";
+import { ResponsiveMedia } from "./ResponsiveMedia";
 
 interface ShapeAtlasProps {
   detectedShape: FaceShapeId | null;
@@ -55,10 +56,13 @@ export function ShapeAtlas({
     <div className="space-y-6 animate-atelier-in">
       {/* Editorial Hero Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-[#E4E0D8] bg-[#ECE9E2] min-h-[168px] sm:min-h-[192px] flex items-end sm:items-center">
-        <img
-          src="/images/atlas-hero.jpg"
+        <ResponsiveMedia
+          group="banner"
+          itemKey="atlas_hero"
+          fallbackSrc="/images/atlas-hero.jpg"
           alt="ابزارهای هندسی و دفتر طراحی تناسبات چهره"
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          pictureClassName="absolute inset-0 w-full h-full block"
+          imgClassName="w-full h-full object-cover object-center"
         />
         <div
           aria-hidden="true"
@@ -114,16 +118,15 @@ export function ShapeAtlas({
               }`}
             >
               <div className="relative aspect-[4/4] w-full bg-[#ECE9E2] flex items-center justify-center overflow-hidden">
-                {thumbPhoto ? (
-                  <img
-                    src={thumbPhoto}
-                    alt={`نمونه فرم صورت ${item.nameFa}`}
-                    loading="lazy"
-                    className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
-                  />
-                ) : (
-                  <ShapeDiagram shape={id} active={isSelected} className="w-12 h-16" />
-                )}
+                <ResponsiveMedia
+                  group="banner"
+                  itemKey={`shape_${id}`}
+                  fallbackSrc={thumbPhoto}
+                  alt={`نمونه فرم صورت ${item.nameFa}`}
+                  pictureClassName="block w-full h-full"
+                  imgClassName="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+                  fallback={<ShapeDiagram shape={id} active={isSelected} className="w-12 h-16" />}
+                />
                 {isUserMatch && (
                   <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#0F5C4D] text-white text-[10px] font-semibold">
                     شما
@@ -187,10 +190,13 @@ export function ShapeAtlas({
             <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-[#ECE9E2] border border-[#E4E0D8] flex flex-col items-center justify-center">
               {referencePhoto && previewMode === "photo" ? (
                 <>
-                  <img
-                    src={referencePhoto}
+                  <ResponsiveMedia
+                    group="banner"
+                    itemKey={`shape_${selected}`}
+                    fallbackSrc={referencePhoto}
                     alt={`پرتره مرجع فرم صورت ${current.nameFa}`}
-                    className="w-full h-full object-cover object-top"
+                    pictureClassName="block w-full h-full"
+                    imgClassName="w-full h-full object-cover object-top"
                   />
                   {/* Corner mini caliper badge */}
                   <div className="absolute bottom-3 left-3 p-2 rounded-xl bg-white/92 backdrop-blur-sm border border-[#E4E0D8] shadow-xs">

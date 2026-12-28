@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  ImagePlus,
   LogOut,
   MessageSquareHeart,
   MousePointerClick,
@@ -30,6 +31,7 @@ import {
 } from "../lib/behaviorLogger";
 import { FACE_SHAPES, formatFaNumber } from "../data/faceShapes";
 import { FaceShapeId } from "../types/face";
+import { MediaManagerPanel } from "./MediaManagerPanel";
 
 interface SavedLeadRecord {
   id: string;
@@ -127,7 +129,7 @@ export function BehaviorConsole({
   onLogout,
   onSessionExpired,
 }: BehaviorConsoleProps) {
-  const [consoleTab, setConsoleTab] = useState<"logs" | "leads">("logs");
+  const [consoleTab, setConsoleTab] = useState<"logs" | "leads" | "media">("logs");
   const [logs, setLogs] = useState<BehaviorLogEntry[]>([]);
   const [leads, setLeads] = useState<SavedLeadRecord[]>([]);
   const [feedback, setFeedback] = useState<SavedFeedbackRecord[]>([]);
@@ -524,8 +526,8 @@ export function BehaviorConsole({
         </div>
       </div>
 
-      {/* Console Tab Switcher: Behavior Logs vs Saved Leads & Feedback */}
-      <div className="inline-flex p-1 rounded-xl bg-[#EAE6DE] gap-1">
+      {/* Console Tab Switcher: Behavior Logs vs Saved Leads & Feedback vs Media */}
+      <div className="inline-flex max-w-full overflow-x-auto p-1 rounded-xl bg-[#EAE6DE] gap-1 no-scrollbar">
         <button
           type="button"
           data-log-ignore="true"
@@ -546,7 +548,7 @@ export function BehaviorConsole({
             setConsoleTab("leads");
             fetchServerLeads();
           }}
-          className={`min-h-[40px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+          className={`min-h-[40px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
             consoleTab === "leads"
               ? "bg-white text-[#141513] shadow-xs"
               : "text-[#575854] hover:text-[#141513]"
@@ -555,7 +557,24 @@ export function BehaviorConsole({
           <Phone className="w-3.5 h-3.5" />
           <span>شماره‌ها و فیدبک‌ها ({formatFaNumber(leadCount)} / {formatFaNumber(feedbackCount)})</span>
         </button>
+        <button
+          type="button"
+          data-log-ignore="true"
+          onClick={() => setConsoleTab("media")}
+          className={`min-h-[40px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            consoleTab === "media"
+              ? "bg-white text-[#141513] shadow-xs"
+              : "text-[#575854] hover:text-[#141513]"
+          }`}
+        >
+          <ImagePlus className="w-3.5 h-3.5" />
+          <span>مدیریت عکس‌ها</span>
+        </button>
       </div>
+
+      {consoleTab === "media" && (
+        <MediaManagerPanel adminToken={adminToken} onSessionExpired={onSessionExpired} />
+      )}
 
       {consoleTab === "leads" && (
         <div className="space-y-6">

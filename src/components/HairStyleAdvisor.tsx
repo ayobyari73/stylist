@@ -23,6 +23,7 @@ import {
   UserProfile,
 } from "../types/face";
 import { HairDiagram } from "./HairDiagram";
+import { ResponsiveMedia } from "./ResponsiveMedia";
 import { StyleSearchChip } from "./StyleSearchChip";
 
 interface HairStyleAdvisorProps {
@@ -173,10 +174,13 @@ export function HairStyleAdvisor({
     <div className="space-y-6 animate-atelier-in">
       {/* Editorial Hairstyle Hero Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-[#E4E0D8] bg-[#E9E6E0] min-h-[172px] sm:min-h-[200px] flex items-end sm:items-center">
-        <img
-          src="/images/hair-hero.jpg"
+        <ResponsiveMedia
+          group="banner"
+          itemKey="hair_hero"
+          fallbackSrc="/images/hair-hero.jpg"
           alt="پرتره مدل موی لایه‌ای مرتب با بافت طبیعی"
-          className="absolute inset-0 w-full h-full object-cover object-left"
+          pictureClassName="absolute inset-0 w-full h-full block"
+          imgClassName="w-full h-full object-cover object-left"
         />
         <div
           aria-hidden="true"
@@ -517,11 +521,21 @@ export function HairStyleAdvisor({
                   className="flex items-start gap-4 pb-6 border-b border-[#ECE9E2] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                 >
                   <div className="shrink-0 p-2 rounded-2xl bg-[#F6F5F1] border border-[#ECE9E2]">
-                    <HairDiagram
-                      styleKey={item.key}
-                      active={isTopPick}
-                      className="w-16 h-24 sm:w-20 sm:h-28"
-                    />
+                    <div className="w-16 h-24 sm:w-20 sm:h-28 flex items-center justify-center overflow-hidden rounded-xl">
+                      <ResponsiveMedia
+                        group="hair"
+                        itemKey={item.key}
+                        alt={item.nameFa}
+                        imgClassName="w-full h-full object-cover rounded-xl"
+                        fallback={
+                          <HairDiagram
+                            styleKey={item.key}
+                            active={isTopPick}
+                            className="w-16 h-24 sm:w-20 sm:h-28"
+                          />
+                        }
+                      />
+                    </div>
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-2.5">
@@ -683,11 +697,19 @@ export function HairStyleAdvisor({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-4">
-                <div className="p-2.5 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0">
-                  <HairDiagram
-                    styleKey={detailItem.key}
-                    active={detailItem.bestFor.includes(selectedShape)}
-                    className="w-16 h-24"
+                <div className="p-2.5 rounded-2xl bg-[#F7F7F5] border border-[#EFEFEA] shrink-0 w-[84px] h-[116px] flex items-center justify-center overflow-hidden">
+                  <ResponsiveMedia
+                    group="hair"
+                    itemKey={detailItem.key}
+                    alt={detailItem.nameFa}
+                    imgClassName="w-full h-full object-cover rounded-xl"
+                    fallback={
+                      <HairDiagram
+                        styleKey={detailItem.key}
+                        active={detailItem.bestFor.includes(selectedShape)}
+                        className="w-16 h-24"
+                      />
+                    }
                   />
                 </div>
                 <div>

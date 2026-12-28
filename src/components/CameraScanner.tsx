@@ -43,6 +43,7 @@ import { renderOptimizedJpeg } from "../lib/imageOptimizer";
 import { normalizeDigits } from "../lib/storage";
 import { HAIR_TEXTURE_OPTIONS } from "../lib/stylistEngine";
 import { QuickShapeModal } from "./QuickShapeModal";
+import { ResponsiveMedia } from "./ResponsiveMedia";
 
 export interface CapturedFacePayload {
   capturedImageDataUrl: string;
@@ -87,6 +88,7 @@ const AUTO_CAPTURE_HOLD_MS = 900;
 const EDITORIAL_GUIDES = [
   {
     href: "/glasses-guide",
+    mediaKey: "glasses_hero",
     title: "راهنمای عینک",
     subtitle: "۲۹ فریم استاندارد + تست مجازی",
     image: "/images/glasses-hero.jpg",
@@ -94,6 +96,7 @@ const EDITORIAL_GUIDES = [
   },
   {
     href: "/beard-styles",
+    mediaKey: "beard_hero",
     title: "مدل‌های ریش",
     subtitle: "۳۰ الگو با دستورالعمل آرایشگر",
     image: "/images/beard-hero.jpg",
@@ -101,6 +104,7 @@ const EDITORIAL_GUIDES = [
   },
   {
     href: "/hairstyles",
+    mediaKey: "hair_hero",
     title: "مدل‌های مو",
     subtitle: "۳۶ مدل مردانه، زنانه و عمومی",
     image: "/images/hair-hero.jpg",
@@ -108,6 +112,7 @@ const EDITORIAL_GUIDES = [
   },
   {
     href: "/face-shapes",
+    mediaKey: "atlas_hero",
     title: "اطلس ۷ فرم صورت",
     subtitle: "مقایسه تصویری و تناسبات هندسی",
     image: "/images/atlas-hero.jpg",
@@ -933,10 +938,14 @@ export function CameraScanner({
             {/* Pre-launch editorial studio portrait state */}
             {!cameraActive && (
               <div className="absolute inset-0 bg-[#1A1C19]">
-                <img
-                  src="/images/hero-scanner.jpg"
+                <ResponsiveMedia
+                  group="banner"
+                  itemKey="hero_scanner"
+                  fallbackSrc="/images/hero-scanner.jpg"
                   alt="نمونه وضعیت استاندارد تمام‌رخ برای تشخیص فرم صورت"
-                  className="w-full h-full object-cover object-[center_22%] -translate-y-[8%] scale-[1.06]"
+                  eager
+                  pictureClassName="block w-full h-full"
+                  imgClassName="w-full h-full object-cover object-[center_22%] -translate-y-[8%] scale-[1.06]"
                 />
 
                 {/* Subtle atmospheric gradient scrim for crisp legibility */}
@@ -1743,11 +1752,13 @@ export function CameraScanner({
                 className="group atelier-card atelier-card-hover rounded-2xl overflow-hidden flex flex-col cursor-pointer"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#EFECE6]">
-                  <img
-                    src={guide.image}
+                  <ResponsiveMedia
+                    group="banner"
+                    itemKey={guide.mediaKey}
+                    fallbackSrc={guide.image}
                     alt={guide.alt}
-                    loading="lazy"
-                    className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                    pictureClassName="block w-full h-full"
+                    imgClassName="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
                   />
                 </div>
                 <div className="p-4 flex items-center justify-between gap-3">

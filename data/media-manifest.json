@@ -1,0 +1,135 @@
+{
+  "version": 1798450752239,
+  "entries": {
+    "banner:shape_triangle": {
+      "mobile": "/api/media/banner/shape_triangle/mobile.webp?v=1798450646339",
+      "tablet": "/api/media/banner/shape_triangle/tablet.webp?v=1798450646339",
+      "desktop": "/api/media/banner/shape_triangle/desktop.webp?v=1798450646339",
+      "mobileBytes": 9494,
+      "tabletBytes": 23938,
+      "desktopBytes": 37558,
+      "updatedAt": "2026-12-28T09:37:26.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:classic_square": {
+      "mobile": "/api/media/glasses/classic_square/mobile.webp?v=1798450646511",
+      "tablet": "/api/media/glasses/classic_square/tablet.webp?v=1798450646511",
+      "desktop": "/api/media/glasses/classic_square/desktop.webp?v=1798450646511",
+      "mobileBytes": 3382,
+      "tabletBytes": 6900,
+      "desktopBytes": 15398,
+      "updatedAt": "2026-12-28T09:37:26.000Z",
+      "mimeType": "image/webp"
+    },
+    "beard:ducktail": {
+      "mobile": "/api/media/beard/ducktail/mobile.webp?v=1798450646779",
+      "tablet": "/api/media/beard/ducktail/tablet.webp?v=1798450646779",
+      "desktop": "/api/media/beard/ducktail/desktop.webp?v=1798450646779",
+      "mobileBytes": 9914,
+      "tabletBytes": 26896,
+      "desktopBytes": 41124,
+      "updatedAt": "2026-12-28T09:37:26.000Z",
+      "mimeType": "image/webp"
+    },
+    "hair:textured_crop": {
+      "mobile": "/api/media/hair/textured_crop/mobile.webp?v=1798450647048",
+      "tablet": "/api/media/hair/textured_crop/tablet.webp?v=1798450647048",
+      "desktop": "/api/media/hair/textured_crop/desktop.webp?v=1798450647048",
+      "mobileBytes": 9382,
+      "tabletBytes": 23630,
+      "desktopBytes": 35454,
+      "updatedAt": "2026-12-28T09:37:27.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:rectangular": {
+      "mobile": "/api/media/glasses/rectangular/mobile.webp?v=1798450694089",
+      "tablet": "/api/media/glasses/rectangular/tablet.webp?v=1798450694089",
+      "desktop": "/api/media/glasses/rectangular/desktop.webp?v=1798450694089",
+      "mobileBytes": 3942,
+      "tabletBytes": 8024,
+      "desktopBytes": 18064,
+      "updatedAt": "2026-12-28T09:38:14.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:slim_rect": {
+      "mobile": "/api/media/glasses/slim_rect/mobile.webp?v=1798450694266",
+      "tablet": "/api/media/glasses/slim_rect/tablet.webp?v=1798450694266",
+      "desktop": "/api/media/glasses/slim_rect/desktop.webp?v=1798450694266",
+      "mobileBytes": 2942,
+      "tabletBytes": 6816,
+      "desktopBytes": 17824,
+      "updatedAt": "2026-12-28T09:38:14.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:oversized_square": {
+      "mobile": "/api/media/glasses/oversized_square/mobile.webp?v=1798450694448",
+      "tablet": "/api/media/glasses/oversized_square/tablet.webp?v=1798450694448",
+      "desktop": "/api/media/glasses/oversized_square/desktop.webp?v=1798450694448",
+      "mobileBytes": 4976,
+      "tabletBytes": 9906,
+      "desktopBytes": 20618,
+      "updatedAt": "2026-12-28T09:38:14.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:half_rim_rect": {
+      "mobile": "/api/media/glasses/half_rim_rect/mobile.webp?v=1798450694614",
+      "tablet": "/api/media/glasses/half_rim_rect/tablet.webp?v=1798450694614",
+      "desktop": "/api/media/glasses/half_rim_rect/desktop.webp?v=1798450694614",
+      "mobileBytes": 3100,
+      "tabletBytes": 6472,
+      "desktopBytes": 15364,
+      "updatedAt": "2026-12-28T09:38:14.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:panto": {
+      "mobile": "/api/media/glasses/panto/mobile.webp?v=1798450694777",
+      "tablet": "/api/media/glasses/panto/tablet.webp?v=1798450694777",
+      "desktop": "/api/media/glasses/panto/desktop.webp?v=1798450694777",
+      "mobileBytes": 3824,
+      "tabletBytes": 8492,
+      "desktopBytes": 21416,
+      "updatedAt": "2026-12-28T09:38:14.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:browline": {
+      "mobile": "/api/media/glasses/browline/mobile.webp?v=1798450694972",
+      "tablet": "/api/media/glasses/browline/tablet.webp?v=1798450694972",
+      "desktop": "/api/media/glasses/browline/desktop.webp?v=1798450694972",
+      "mobileBytes": 5018,
+      "tabletBytes": 12638,
+      "desktopBytes": 32804,
+      "updatedAt": "2026-12-28T09:38:14.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:new_wayfarer": {
+      "mobile": "/api/media/glasses/new_wayfarer/mobile.webp?v=1798450751932",
+      "tablet": "/api/media/glasses/new_wayfarer/tablet.webp?v=1798450751932",
+      "desktop": "/api/media/glasses/new_wayfarer/desktop.webp?v=1798450751932",
+      "mobileBytes": 3622,
+      "tabletBytes": 7498,
+      "desktopBytes": 16298,
+      "updatedAt": "2026-12-28T09:39:11.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:d_frame": {
+      "mobile": "/api/media/glasses/d_frame/mobile.webp?v=1798450752092",
+      "tablet": "/api/media/glasses/d_frame/tablet.webp?v=1798450752092",
+      "desktop": "/api/media/glasses/d_frame/desktop.webp?v=1798450752092",
+      "mobileBytes": 4822,
+      "tabletBytes": 10636,
+      "desktopBytes": 25140,
+      "updatedAt": "2026-12-28T09:39:12.000Z",
+      "mimeType": "image/webp"
+    },
+    "glasses:wellington": {
+      "mobile": "/api/media/glasses/wellington/mobile.webp?v=1798450752239",
+      "tablet": "/api/media/glasses/wellington/tablet.webp?v=1798450752239",
+      "desktop": "/api/media/glasses/wellington/desktop.webp?v=1798450752239",
+      "mobileBytes": 4232,
+      "tabletBytes": 9838,
+      "desktopBytes": 23944,
+      "updatedAt": "2026-12-28T09:39:12.000Z",
+      "mimeType": "image/webp"
+    }
+  }
+}
