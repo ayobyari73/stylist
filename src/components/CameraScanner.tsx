@@ -165,11 +165,13 @@ export function CameraScanner({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [quickModalOpen, setQuickModalOpen] = useState(false);
 
-  // Guided 3-step onboarding: 1) how to scan, 2) name/age/gender, 3) scan/upload
+  // Guided 2-step intake right beside the viewfinder: 2) profile (age/gender/optional name), 3) scan/upload
   const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(() =>
-    userProfile ? 3 : 1
+    userProfile ? 3 : 2
   );
-  const [draftName, setDraftName] = useState<string>(userProfile?.name ?? "");
+  const [draftName, setDraftName] = useState<string>(
+    userProfile?.name && userProfile.name !== "کاربر" ? userProfile.name : ""
+  );
   const [draftAge, setDraftAge] = useState<string>(
     userProfile?.age ? String(userProfile.age) : ""
   );
@@ -182,10 +184,13 @@ export function CameraScanner({
   );
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileHighlight, setProfileHighlight] = useState(false);
+  const hasRealUserName = Boolean(userProfile?.name?.trim() && userProfile.name.trim() !== "کاربر");
 
   useEffect(() => {
     if (userProfile) {
-      setDraftName((prev) => prev || userProfile.name);
+      if (userProfile.name && userProfile.name !== "کاربر") {
+        setDraftName((prev) => prev || userProfile.name);
+      }
       setDraftAge((prev) => prev || String(userProfile.age));
       setDraftGender((prev) => prev ?? userProfile.gender);
       setDraftHairTexture((prev) => prev ?? userProfile.hairTexture ?? null);
@@ -872,8 +877,8 @@ export function CameraScanner({
     {
       key: "lighting",
       label: "نورپردازی یکنواخت چهره",
-      ok: alignment.isGoodLighting,
-      value: `${formatFaNumber(alignment.lightingScore)}٪`,
+      ok: cameraActive && alignment.isGoodLighting,
+      value: cameraActive ? `${formatFaNumber(alignment.lightingScore)}٪` : "—",
     },
   ];
 
@@ -1052,11 +1057,13 @@ export function CameraScanner({
                     </div>
                   )}
 
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-white leading-snug mb-1">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-white leading-snug mb-1">
                     {userProfile
-                      ? `${userProfile.name} عزیز، آماده اسکن هستید؟`
+                      ? hasRealUserName
+                        ? `${userProfile.name} عزیز، آماده اسکن هستید؟`
+                        : "آماده اسکن چهره هستید؟"
                       : "تشخیص دقیق فرم صورت و ۳ پیشنهاد اختصاصی"}
-                  </h1>
+                  </h2>
                   <p className="text-xs sm:text-sm text-white/80 max-w-md leading-relaxed">
                     {userProfile
                       ? activeProfileIsChild
@@ -1218,23 +1225,20 @@ export function CameraScanner({
 
         {/* Right Column: Guided 3-Step Flow (1. How to scan -> 2. Profile -> 3. Scan & Live Telemetry) */}
         <div className="lg:col-span-5 flex flex-col gap-4">
-          {/* Compact 3-Step Progress Switcher */}
+          {/* Compact 2-Step Intake Switcher (no conflict with top 3-step roadmap) */}
           {!cameraActive && (
             <nav
               aria-label="مراحل شروع اسکن"
-              className="atelier-card rounded-2xl p-1.5 grid grid-cols-3 gap-1"
+              className="atelier-card rounded-2xl p-1.5 grid grid-cols-2 gap-1"
             >
               {(
                 [
-                  { step: 1, label: "۱. راهنما" },
-                  { step: 2, label: "۲. مشخصات" },
-                  { step: 3, label: "۳. اسکن" },
+                  { step: 2, label: "۱. مشخصات شما" },
+                  { step: 3, label: "۲. اسکن یا آپلود عکس" },
                 ] as const
               ).map((item) => {
                 const active = onboardingStep === item.step;
-                const completed =
-                  (item.step === 1 && onboardingStep > 1) ||
-                  (item.step === 2 && Boolean(userProfile));
+                const completed = item.step === 2 && Boolean(userProfile);
                 return (
                   <button
                     key={item.step}
@@ -1344,7 +1348,7 @@ export function CameraScanner({
                     onClick={() => setOnboardingStep(3)}
                     className="w-full min-h-[40px] rounded-xl text-xs font-semibold text-[#0F5C4D] hover:bg-[#EDF4F2] transition-colors cursor-pointer"
                   >
-                    ادامه با پروفایل «{userProfile.name}»
+                    {hasRealUserName ? `ادامه با پروفایل «${userProfile.name}»` : "ادامه با پروفایل قبلی"}
                   </button>
                 )}
               </div>
@@ -1361,7 +1365,7 @@ export function CameraScanner({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-[#A87F43] mb-1">
-                    قدم دوم · شخصی‌سازی خروجی
+                    قدم اول · شخصی‌سازی خروجی
                   </div>
                   <h2 className="text-lg font-extrabold text-[#161715]">
                     این تحلیل برای چه کسی انجام می‌شود؟
@@ -1593,11 +1597,11 @@ export function CameraScanner({
                 <section className="atelier-card rounded-2xl p-4 flex items-center justify-between gap-3 animate-atelier-in">
                   <div className="min-w-0 flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-[#EDF4F2] text-[#0F5C4D] flex items-center justify-center font-extrabold text-sm shrink-0">
-                      {userProfile.name.slice(0, 1)}
+                      {hasRealUserName ? userProfile.name.slice(0, 1) : <User className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-extrabold text-[#161715] truncate">
-                        {userProfile.name}
+                        {hasRealUserName ? userProfile.name : "پروفایل شما"}
                       </div>
                       <div className="text-xs text-[#555650] flex items-center gap-1.5">
                         <span className="font-semibold text-[#0F5C4D]">
@@ -1630,7 +1634,7 @@ export function CameraScanner({
                 <section className="atelier-card rounded-2xl p-5 space-y-3.5 animate-atelier-in">
                   <div>
                     <div className="text-xs font-semibold text-[#0F5C4D] mb-1">
-                      قدم سوم · ثبت تصویر چهره
+                      قدم دوم · ثبت تصویر چهره
                     </div>
                     <h2 className="text-base font-extrabold text-[#161715]">
                       همه‌چیز برای اسکن اختصاصی آماده است

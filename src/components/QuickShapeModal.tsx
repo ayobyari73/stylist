@@ -19,6 +19,7 @@ const SHAPE_PHOTOS: Partial<Record<FaceShapeId, string>> = {
   oblong: "/images/shape-oblong.jpg",
   heart: "/images/shape-heart.jpg",
   diamond: "/images/shape-diamond.jpg",
+  triangle: "/api/media/banner/shape_triangle/mobile.webp",
 };
 
 const STYLE_OPTIONS: { id: StylePreference; title: string; subtitle: string }[] = [

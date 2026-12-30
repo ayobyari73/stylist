@@ -37,7 +37,9 @@ export function ActiveProfileBar({
       <div className="flex flex-wrap items-center gap-2 text-[#0F5C4D]">
         <span className="w-2 h-2 rounded-full bg-[#0F5C4D] shrink-0" />
         <span className="font-medium text-[#2D2F2B]">
-          {userProfile?.name ? `پروفایل ${userProfile.name}:` : "پروفایل فعال شما:"}
+          {userProfile?.name && userProfile.name !== "کاربر"
+            ? `پروفایل ${userProfile.name}:`
+            : "پروفایل فعال شما:"}
         </span>
         <span className="font-bold text-[#0F5C4D]">صورت {meta.nameFa}</span>
         <span className="text-[#8DA8A1]" aria-hidden="true">·</span>

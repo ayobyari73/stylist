@@ -434,7 +434,7 @@ export function HairStyleAdvisor({
                 <option value="all">جنس مو: همه</option>
                 {HAIR_TEXTURE_OPTIONS.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.labelFa} ({t.code})
+                    {t.labelFa}
                   </option>
                 ))}
               </select>

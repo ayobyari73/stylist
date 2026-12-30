@@ -602,7 +602,7 @@ export function AnalysisReport({
 
   const handleCopyAllSummary = async () => {
     const lines = [
-      `خلاصه استایل شخصی رخ‌سنج${userProfile?.name ? ` برای ${userProfile.name}` : ""} — فرم صورت ${shapeMeta.nameFa}`,
+      `خلاصه استایل شخصی رخ‌سنج${userProfile?.name && userProfile.name !== "کاربر" ? ` برای ${userProfile.name}` : ""} — فرم صورت ${shapeMeta.nameFa}`,
       ...personalSteps.map((s) => `${s.badge}: ${s.title} — ${s.fact}`),
       ...(aiBeardGuide?.barberSummary && !hideBeard ? [`راهنمای آرایشگر: ${aiBeardGuide.barberSummary}`] : []),
       ...(aiGlassesGuide?.opticianSummary ? [`راهنمای عینک‌ساز: ${aiGlassesGuide.opticianSummary}`] : []),
@@ -805,7 +805,9 @@ export function AnalysisReport({
               </div>
 
               <h1 className="text-xl sm:text-2xl font-extrabold text-[#141513] tracking-tight leading-snug">
-                {userProfile?.name ? `پیشنهاد اختصاصی ${userProfile.name}: ` : ""}
+                {userProfile?.name && userProfile.name !== "کاربر"
+                  ? `پیشنهاد اختصاصی ${userProfile.name}: `
+                  : "پیشنهاد اختصاصی شما: "}
                 فرم صورت {shapeMeta.nameFa}
               </h1>
 
@@ -2063,7 +2065,7 @@ export function AnalysisReport({
 
             <div className="p-3.5 rounded-2xl bg-[#F6F5F1] border border-[#ECE9E2] text-xs text-[#3F413C] space-y-1">
               <div className="font-bold text-[#161715]">
-                فرم صورت {shapeMeta.nameFa} {userProfile?.name ? `— ${userProfile.name}` : ""}
+                فرم صورت {shapeMeta.nameFa} {userProfile?.name && userProfile.name !== "کاربر" ? `— ${userProfile.name}` : ""}
               </div>
               {personalSteps.map((s) => (
                 <div key={s.badge} className="text-[#555650]">
