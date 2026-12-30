@@ -153,11 +153,13 @@ export const BANGS_AI_PROMPT_SUFFIX: Record<string, string> = {
 export interface BuildPortraitPromptInput {
   gender: "male" | "female";
   isChild: boolean;
+  includeHair?: boolean;
   hairKey?: string | null;
   hairFallback?: string;
   bangsId?: string | null;
   glassesKey?: string | null;
   includeGlasses?: boolean;
+  includeBeard?: boolean;
   beardKey?: string | null;
   clothingPreset?: PortraitClothingPresetId;
   bgPreset?: PortraitBgPresetId;
@@ -165,24 +167,33 @@ export interface BuildPortraitPromptInput {
 
 export function buildStylepediaPortraitPrompt(input: BuildPortraitPromptInput): string {
   const allowBeard = input.gender === "male" && !input.isChild;
+  const includeHair = input.includeHair !== false;
+  const includeGlasses = input.includeGlasses !== false;
+  const includeBeard = input.includeBeard !== false;
+
   const hairBase =
     (input.hairKey && HAIR_AI_PROMPT_DESC[input.hairKey]) ||
     input.hairFallback ||
     "clean natural balanced hairstyle";
   const bangsPart =
-    input.gender === "female" && !input.isChild && input.bangsId
+    includeHair && input.gender === "female" && !input.isChild && input.bangsId
       ? BANGS_AI_PROMPT_SUFFIX[input.bangsId]
       : undefined;
-  const hairDesc = bangsPart ? `${hairBase}, ${bangsPart}` : hairBase;
+  const hairDesc = includeHair
+    ? bangsPart
+      ? `${hairBase}, ${bangsPart}`
+      : hairBase
+    : "Keep the user's exact original hairstyle from the attached photo unchanged";
 
   const glassesDesc =
-    input.includeGlasses !== false && input.glassesKey && GLASSES_AI_PROMPT_DESC[input.glassesKey]
+    includeGlasses && input.glassesKey && GLASSES_AI_PROMPT_DESC[input.glassesKey]
       ? GLASSES_AI_PROMPT_DESC[input.glassesKey]
-      : "None (no glasses)";
+      : "None (no glasses added; keep eyes unobstructed)";
 
   const beardDesc = allowBeard
-    ? (input.beardKey && BEARD_AI_PROMPT_DESC[input.beardKey]) ||
-      "Keep existing natural facial hair unchanged"
+    ? includeBeard && input.beardKey && BEARD_AI_PROMPT_DESC[input.beardKey]
+      ? BEARD_AI_PROMPT_DESC[input.beardKey]
+      : "Keep the user's exact original facial hair and beard from the attached photo unchanged"
     : null;
 
   const clothing =

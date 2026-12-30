@@ -1915,7 +1915,7 @@ async function startServer() {
 
     for (const model of candidates) {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 45_000);
+      const timeout = setTimeout(() => controller.abort(), 25_000);
       try {
         const response = await ai.models.generateContent({
           model,
@@ -1951,7 +1951,7 @@ async function startServer() {
         lastErrorMessage = `مدل ${model} خروجی تصویری برنگرداند.`;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        lastErrorMessage = sanitizeSecretText(msg).slice(0, 200);
+        lastErrorMessage = sanitizeSecretText(msg).slice(0, 220);
         console.warn(`Portrait generation failed on ${model}:`, lastErrorMessage);
       } finally {
         clearTimeout(timeout);

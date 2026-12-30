@@ -2217,14 +2217,39 @@ export function AnalysisReport({
         userImageDataUrl={imageDataUrl}
         gender={effectiveGender}
         isChild={isChild}
-        hairKey={topHairItem?.key ?? null}
-        hairLabelFa={topHairItem?.nameFa ?? null}
-        bangsId={effectiveGender === "female" && !isChild ? topBangs?.id ?? null : null}
-        bangsLabelFa={effectiveGender === "female" && !isChild ? topBangs?.nameFa ?? null : null}
-        glassesKey={topGlassesScored?.item.key ?? null}
-        glassesLabelFa={topGlassesScored?.item.nameFa ?? null}
-        beardKey={!hideBeard ? topBeardItem?.key ?? null : null}
-        beardLabelFa={!hideBeard ? topBeardItem?.nameFa ?? null : null}
+        hairOptions={rankedHairResults.slice(0, 8).map((r) => ({
+          key: r.item.key,
+          labelFa: r.item.nameFa,
+          score: r.score,
+        }))}
+        bangsOptions={
+          effectiveGender === "female" && !isChild
+            ? recommendBangsForContext(
+                stylistCtx.hairTexture,
+                stylistCtx.foreheadHeight,
+                stylistCtx.eyeSize
+              ).map((b) => ({ key: b.id, labelFa: b.nameFa }))
+            : []
+        }
+        glassesOptions={rankedGlassesResults.slice(0, 8).map((r) => ({
+          key: r.item.key,
+          labelFa: r.item.nameFa,
+          score: r.score,
+        }))}
+        beardOptions={
+          !hideBeard
+            ? [
+                ...rankedBeardResults.slice(0, 8).map((r) => ({
+                  key: r.item.key,
+                  labelFa: r.item.nameFa,
+                  score: r.score,
+                })),
+                ...(rankedBeardResults.slice(0, 8).some((r) => r.item.key === "clean_shaven")
+                  ? []
+                  : [{ key: "clean_shaven", labelFa: "تراشیده کامل (شش‌تیغ)" }]),
+              ]
+            : []
+        }
       />
     </div>
   );
