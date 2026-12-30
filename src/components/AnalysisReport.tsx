@@ -304,6 +304,19 @@ export function AnalysisReport({
   // Quick feedback modal / state
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!isAnalyzingAi) {
+      setAiElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      setAiElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isAnalyzingAi]);
   const [feedbackRating, setFeedbackRating] = useState<number>(5);
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -789,12 +802,6 @@ export function AnalysisReport({
                     اطمینان {formatFaNumber(finalConfidence)}٪
                   </span>
                 )}
-                {(isDetectingGeometry || isAnalyzingAi) && (
-                  <span className="inline-flex items-center gap-1 text-[#0F5C4D]">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>{isDetectingGeometry ? "در حال محاسبه..." : "تکمیل هوشمند..."}</span>
-                  </span>
-                )}
               </div>
 
               <h1 className="text-xl sm:text-2xl font-extrabold text-[#141513] tracking-tight leading-snug">
@@ -802,8 +809,10 @@ export function AnalysisReport({
                 فرم صورت {shapeMeta.nameFa}
               </h1>
 
-              <p className="text-xs sm:text-sm text-[#575854] leading-snug line-clamp-1">
-                {shapeMeta.shortTag}
+              <p className="text-xs sm:text-sm text-[#575854] leading-snug">
+                {metrics
+                  ? `نسبت طول به عرض ${formatFaNumber(metrics.lengthToWidthRatio, 2)} و زاویه فک ${formatFaNumber(metrics.jawAngleDeg, 0)}°`
+                  : shapeMeta.shortTag}
                 {secondaryMeta ? ` · گرایش ثانویه به ${secondaryMeta.nameFa}` : ""}
               </p>
             </div>
@@ -820,6 +829,52 @@ export function AnalysisReport({
             </button>
           </div>
         </div>
+
+        {/* Clear Stepped AI Progress Banner (visible during 10-23s Gemini analysis) */}
+        {(isDetectingGeometry || isAnalyzingAi) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="p-3.5 sm:p-4 rounded-2xl bg-[#EDF4F2] border border-[#CBE0D9] space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="font-extrabold text-[#0F5C4D] inline-flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>
+                  {isDetectingGeometry
+                    ? "مرحله ۱ از ۲: در حال اندازه‌گیری هندسی چهره..."
+                    : "مرحله ۲ از ۲: در حال تحلیل عمیق با هوش مصنوعی..."}
+                </span>
+              </div>
+              {isAnalyzingAi && (
+                <span className="font-mono tabular-nums text-[11px] font-bold text-[#0F5C4D] bg-white px-2 py-0.5 rounded-full border border-[#CBE0D9]">
+                  {formatFaNumber(aiElapsedSec)} ثانیه
+                </span>
+              )}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#0F5C4D] transition-all duration-700"
+                style={{
+                  width: isDetectingGeometry
+                    ? "32%"
+                    : `${Math.min(92, 48 + aiElapsedSec * 3)}%`,
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#3E4F4A]">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <Check className={`w-3.5 h-3.5 ${isDetectingGeometry ? "text-[#9AA8A3]" : "text-[#0F5C4D]"}`} />
+                <span>{isDetectingGeometry ? "محاسبه نقاط چهره" : "تحلیل هندسی ۴۷۸ نقطه انجام شد"}</span>
+              </span>
+              <span>
+                {isAnalyzingAi
+                  ? "لطفاً چند ثانیه صبر کنید (معمولاً ۱۰ تا ۲۰ ثانیه)؛ پیشنهادهای نهایی الان دقیق‌تر می‌شوند."
+                  : "بلافاصله پس از اندازه‌گیری، بررسی هوشمند آغاز می‌شود."}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* AI Graceful Notice (Compact) */}
         {!isAnalyzingAi && aiError && (

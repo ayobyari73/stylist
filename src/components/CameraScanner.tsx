@@ -44,6 +44,7 @@ import { normalizeDigits } from "../lib/storage";
 import { HAIR_TEXTURE_OPTIONS } from "../lib/stylistEngine";
 import { QuickShapeModal } from "./QuickShapeModal";
 import { ResponsiveMedia } from "./ResponsiveMedia";
+import { HairTextureSwatch } from "./HairTextureSwatch";
 
 export interface CapturedFacePayload {
   capturedImageDataUrl: string;
@@ -206,13 +207,8 @@ export function CameraScanner({
   const handleSubmitProfile = useCallback(
     (e?: React.FormEvent) => {
       if (e) e.preventDefault();
-      const cleanName = draftName.trim();
+      const cleanName = draftName.trim() || "کاربر";
       const ageNum = Number(normalizeDigits(draftAge).trim());
-      if (cleanName.length < 2) {
-        setProfileError("لطفاً نام خود را وارد کنید (حداقل ۲ حرف).");
-        nameInputRef.current?.focus();
-        return;
-      }
       if (!Number.isFinite(ageNum) || ageNum < 2 || ageNum > 110) {
         setProfileError("لطفاً سن معتبر بین ۲ تا ۱۱۰ سال وارد کنید.");
         return;
@@ -228,7 +224,7 @@ export function CameraScanner({
         name: cleanName,
         age: Math.round(ageNum),
         gender: draftGender,
-        ...(draftHairTexture ? { hairTexture: draftHairTexture } : {}),
+        hairTexture: draftHairTexture ?? undefined,
       };
       onUserProfileChange?.(nextProfile);
       onStylePreferenceChange(draftGender);
@@ -882,7 +878,55 @@ export function CameraScanner({
   ];
 
   return (
-    <div className="space-y-10 sm:space-y-12 animate-atelier-in">
+    <div className="space-y-6 sm:space-y-8 animate-atelier-in">
+      {/* First-visit clarity band: 2-line value prop + sample output preview + 3-step roadmap */}
+      {!cameraActive && (
+        <section className="atelier-card rounded-3xl p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <div className="lg:col-span-7 space-y-2.5">
+            <h1 className="text-lg sm:text-2xl font-extrabold text-[#161715] tracking-tight leading-snug">
+              فرم صورتت را در ۲۰ ثانیه بشناس؛ استایل مخصوص خودت را بگیر
+            </h1>
+            <p className="text-xs sm:text-sm text-[#555650] leading-relaxed">
+              یک سلفی تمام‌رخ می‌گیری، رخ‌سنج تناسبات چهره‌ات را اندازه می‌زند و دقیقاً می‌گوید کدام{" "}
+              <strong className="text-[#161715]">عینک، مدل مو و ریش</strong> بیشترین تعادل را به صورتت می‌دهد.
+            </p>
+            <ol className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
+              <li className="px-2.5 py-1 rounded-full bg-[#EDF4F2] text-[#0F5C4D]">
+                ۱. آپلود یا سلفی
+              </li>
+              <li aria-hidden="true" className="text-[#A8A49B]">←</li>
+              <li className="px-2.5 py-1 rounded-full bg-[#F6F5F1] text-[#2D2F2B] border border-[#E4E0D8]">
+                ۲. آنالیز هوشمند ابعاد صورت
+              </li>
+              <li aria-hidden="true" className="text-[#A8A49B]">←</li>
+              <li className="px-2.5 py-1 rounded-full bg-[#F6F5F1] text-[#2D2F2B] border border-[#E4E0D8]">
+                ۳. کارت استایل و مدل‌های پیشنهادی
+              </li>
+            </ol>
+          </div>
+
+          <div className="lg:col-span-5 rounded-2xl bg-[#FAF9F6] border border-[#E4E0D8] p-3 flex items-center gap-3">
+            <div className="w-16 h-20 rounded-xl overflow-hidden bg-[#ECE9E2] shrink-0">
+              <ResponsiveMedia
+                group="banner"
+                itemKey="shape_oval"
+                fallbackSrc="/images/shape-oval.jpg"
+                alt="نمونه خروجی تشخیص فرم صورت"
+                pictureClassName="block w-full h-full"
+                imgClassName="w-full h-full object-cover object-top"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1 text-[11px]">
+              <div className="font-bold text-[#A87F43]">نمونه خروجی واقعی</div>
+              <div className="font-extrabold text-[#161715] text-xs">فرم صورت بیضی · تطابق ۹۴٪</div>
+              <div className="text-[#555650] leading-snug">
+                فریم پانتو + ریش کوتاه مرتب + فرق کج کلاسیک (با دلیل دقیق و قابلیت تست روی عکس)
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Primary Viewfinder Column */}
         <div className="lg:col-span-7 flex flex-col gap-4">
@@ -1202,7 +1246,7 @@ export function CameraScanner({
                       }
                       if (item.step === 3 && !userProfile && onUserProfileChange) {
                         handleGoToStep2();
-                        setProfileError("اول نام، سن و جنسیت خود را وارد کنید تا وارد اسکن شوید.");
+                        setProfileError("اول سن و جنسیت خود را وارد کنید تا وارد اسکن شوید.");
                         return;
                       }
                       setOnboardingStep(item.step);
@@ -1341,9 +1385,10 @@ export function CameraScanner({
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="rokhsanj-name"
-                      className="block text-xs font-bold text-[#2D2F2B] mb-1.5"
+                      className="flex items-center justify-between gap-2 text-xs font-bold text-[#2D2F2B] mb-1.5"
                     >
-                      نام
+                      <span>نام</span>
+                      <span className="text-[10px] font-medium text-[#75766F]">اختیاری · فقط روی کارت</span>
                     </label>
                     <input
                       ref={nameInputRef}
@@ -1362,9 +1407,10 @@ export function CameraScanner({
                   <div>
                     <label
                       htmlFor="rokhsanj-age"
-                      className="block text-xs font-bold text-[#2D2F2B] mb-1.5"
+                      className="flex items-center justify-between gap-1 text-xs font-bold text-[#2D2F2B] mb-1.5"
                     >
-                      سن
+                      <span>سن</span>
+                      <span className="text-[10px] font-medium text-[#75766F]">سایز عینک</span>
                     </label>
                     <input
                       id="rokhsanj-age"
@@ -1456,16 +1502,16 @@ export function CameraScanner({
                   </div>
                 </div>
 
-                {/* Fast 1-tap Hair Texture picker (Phase 0+1) */}
+                {/* Friendly visual Hair Texture picker (zero jargon codes + "I don't know" option) */}
                 <div>
                   <span className="flex items-center justify-between gap-2 text-xs font-bold text-[#2D2F2B] mb-2">
-                    <span>جنس و حالت موی تو چیه؟</span>
-                    <span className="text-[11px] font-medium text-[#75766F]">اختیاری · پیشنهاد مو دقیق‌تر میشه</span>
+                    <span>موهای تو معمولاً چطوری حالت می‌گیره؟</span>
+                    <span className="text-[11px] font-medium text-[#75766F]">اختیاری</span>
                   </span>
                   <div
                     role="radiogroup"
                     aria-label="جنس و حالت مو"
-                    className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2"
                   >
                     {HAIR_TEXTURE_OPTIONS.map((opt) => {
                       const active = draftHairTexture === opt.id;
@@ -1478,26 +1524,45 @@ export function CameraScanner({
                           onClick={() =>
                             setDraftHairTexture((prev) => (prev === opt.id ? null : opt.id))
                           }
-                          className={`p-2.5 rounded-xl border text-right transition-all cursor-pointer flex flex-col gap-0.5 ${
+                          className={`p-2.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-2.5 ${
                             active
                               ? "bg-[#EDF4F2] border-[#0F5C4D] ring-1 ring-[#0F5C4D]"
                               : "bg-[#FBFBF9] border-[#E4E0D8] hover:border-[#C9C5BC]"
                           }`}
                         >
-                          <span className="flex items-center justify-between gap-1">
+                          <HairTextureSwatch id={opt.id} active={active} />
+                          <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                             <span className="text-xs font-bold text-[#161715]">
                               {opt.shortLabelFa}
                             </span>
-                            <span className="text-[10px] font-mono text-[#75766F]">
-                              {opt.code}
+                            <span className="text-[10px] text-[#5F605A] leading-snug">
+                              {opt.hintFa}
                             </span>
-                          </span>
-                          <span className="text-[10px] text-[#5F605A] leading-snug">
-                            {opt.hintFa}
                           </span>
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={draftHairTexture === null}
+                      onClick={() => setDraftHairTexture(null)}
+                      className={`sm:col-span-2 p-2.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-2.5 ${
+                        draftHairTexture === null
+                          ? "bg-[#EDF4F2] border-[#0F5C4D] ring-1 ring-[#0F5C4D]"
+                          : "bg-[#FBFBF9] border-[#E4E0D8] hover:border-[#C9C5BC]"
+                      }`}
+                    >
+                      <HairTextureSwatch id="unknown" active={draftHairTexture === null} />
+                      <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        <span className="text-xs font-bold text-[#161715]">
+                          نمی‌دانم / مطمئن نیستم
+                        </span>
+                        <span className="text-[10px] text-[#5F605A] leading-snug">
+                          مشکلی نیست؛ هوش مصنوعی از روی خود عکس تشخیص می‌دهد
+                        </span>
+                      </span>
+                    </button>
                   </div>
                 </div>
 
@@ -1573,6 +1638,25 @@ export function CameraScanner({
                     <p className="text-xs text-[#555650] mt-1 leading-relaxed">
                       دوربین را روشن کنید یا یک عکس تمام‌رخ از گالری انتخاب کنید (پشتیبانی از کشیدن و رها کردن یا Ctrl+V).
                     </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold text-[#3F413C]">
+                    <div className="px-2.5 py-2 rounded-xl bg-[#F6F5F1] flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-[#0F5C4D] shrink-0" />
+                      <span>روبه‌رو و مستقیم</span>
+                    </div>
+                    <div className="px-2.5 py-2 rounded-xl bg-[#F6F5F1] flex items-center gap-1.5">
+                      <Sun className="w-3.5 h-3.5 text-[#A87F43] shrink-0" />
+                      <span>نور کافی و یکدست</span>
+                    </div>
+                    <div className="px-2.5 py-2 rounded-xl bg-[#F6F5F1] flex items-center gap-1.5">
+                      <EyeOff className="w-3.5 h-3.5 text-[#0F5C4D] shrink-0" />
+                      <span>بدون عینک</span>
+                    </div>
+                    <div className="px-2.5 py-2 rounded-xl bg-[#F6F5F1] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#A87F43] shrink-0" />
+                      <span>مو کنار پیشانی</span>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
