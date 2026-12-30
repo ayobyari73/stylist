@@ -18,6 +18,7 @@ import {
   SITE_LOCALE,
   SITE_NAME,
 } from "./src/data/seoRoutes.ts";
+import { STYLEPEDIA_PORTRAIT_SYSTEM_INSTRUCTION } from "./src/data/aiPortraitPrompts.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1854,6 +1855,112 @@ async function startServer() {
       console.warn("Could not delete media entry:", err);
       res.status(500).json({ error: "خطا در حذف تصویر." });
     }
+  });
+
+  // Public rate-limited AI portrait editing endpoint (Stylepedia recommendations -> Gemini Image)
+  app.post("/api/generate-portrait", async (req, res) => {
+    const ipKey = `portrait:${getClientIpKey(req)}`;
+    if (!checkPublicPostLimit(ipKey, 10)) {
+      res.status(429).json({
+        error: "تعداد درخواست ساخت تصویر در ۱۰ دقیقه اخیر زیاد بوده است. لطفاً کمی بعد دوباره تلاش کنید.",
+      });
+      return;
+    }
+
+    const imageDataUrl = typeof req.body?.imageDataUrl === "string" ? req.body.imageDataUrl.trim() : "";
+    const parsedImg = parseMediaDataUrl(imageDataUrl);
+    if (!parsedImg) {
+      res.status(400).json({ error: "عکس مرجع نامعتبر است. لطفاً یک تصویر JPG، PNG یا WebP معتبر بفرستید." });
+      return;
+    }
+
+    const gender = req.body?.gender === "female" ? "female" : "male";
+    const isChild = Boolean(req.body?.isChild);
+    const rawPrompt =
+      typeof req.body?.prompt === "string"
+        ? req.body.prompt.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, 2200)
+        : "";
+    if (rawPrompt.length < 10) {
+      res.status(400).json({ error: "متن پرامپت استایل کافی نیست." });
+      return;
+    }
+
+    // Defensive rule: never send a Facial Hair / Beard line for women or children under 14
+    const safePrompt =
+      gender === "female" || isChild
+        ? rawPrompt
+            .split("\n")
+            .filter((line: string) => !/^\s*-\s*facial\s*hair\s*\/?\s*beard/i.test(line))
+            .join("\n")
+        : rawPrompt;
+
+    let ai: ReturnType<typeof createGeminiClient>;
+    try {
+      ai = createGeminiClient();
+    } catch {
+      res.status(503).json({
+        error:
+          "کلید GEMINI_API_KEY روی سرور تنظیم نشده است. می‌توانید فعلاً پرامپت آماده را کپی کرده و در Google AI Studio تست کنید.",
+      });
+      return;
+    }
+
+    const envModel = (process.env.GEMINI_IMAGE_MODEL ?? "").trim();
+    const candidates = Array.from(
+      new Set([envModel, "gemini-3.1-flash-image", "gemini-2.5-flash-image"].filter(Boolean))
+    );
+
+    const base64Data = parsedImg.buffer.toString("base64");
+    let lastErrorMessage = "";
+
+    for (const model of candidates) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 45_000);
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              inlineData: {
+                mimeType: parsedImg.mimeType,
+                data: base64Data,
+              },
+            },
+            { text: safePrompt },
+          ],
+          config: {
+            systemInstruction: STYLEPEDIA_PORTRAIT_SYSTEM_INSTRUCTION,
+            responseModalities: ["IMAGE", "TEXT"],
+            abortSignal: controller.signal,
+          },
+        });
+
+        const parts = response.candidates?.[0]?.content?.parts ?? [];
+        const imgPart = parts.find(
+          (p) => p && typeof p === "object" && "inlineData" in p && p.inlineData?.data
+        );
+        if (imgPart && imgPart.inlineData?.data) {
+          const outMime = imgPart.inlineData.mimeType || "image/png";
+          res.json({
+            ok: true,
+            modelUsed: model,
+            imageDataUrl: `data:${outMime};base64,${imgPart.inlineData.data}`,
+          });
+          return;
+        }
+        lastErrorMessage = `مدل ${model} خروجی تصویری برنگرداند.`;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        lastErrorMessage = sanitizeSecretText(msg).slice(0, 200);
+        console.warn(`Portrait generation failed on ${model}:`, lastErrorMessage);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    res.status(502).json({
+      error: `ساخت تصویر روی این کلید API انجام نشد (${lastErrorMessage || "خطای نامشخص"}). می‌توانید با دکمه «کپی User Prompt» خروجی را مستقیم در Google AI Studio بسازید.`,
+    });
   });
 
   const escapeHtml = (value: string) =>

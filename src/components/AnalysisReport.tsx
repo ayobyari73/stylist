@@ -66,6 +66,7 @@ import { GlassesDiagram } from "./GlassesDiagram";
 import { ResponsiveMedia } from "./ResponsiveMedia";
 import { StyleSearchChip } from "./StyleSearchChip";
 import { GlassesTryOnModal } from "./GlassesTryOnModal";
+import { AiPortraitModal } from "./AiPortraitModal";
 import { HairDiagram } from "./HairDiagram";
 import { ShapeDiagram } from "./ShapeDiagram";
 
@@ -302,6 +303,7 @@ export function AnalysisReport({
 
   // Quick feedback modal / state
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [portraitModalOpen, setPortraitModalOpen] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState<number>(5);
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -1401,9 +1403,17 @@ export function AnalysisReport({
         </div>
         {phoneError && <div className="text-xs text-[#991B1B] font-medium -mt-2 px-1">{phoneError}</div>}
 
-        {/* ROW 2 (Quiet Secondary): Feedback · Telegram Channel · Copy Summary · Geometric Details */}
+        {/* ROW 2 (Quiet Secondary): AI Portrait · Feedback · Telegram Channel · Copy Summary · Geometric Details */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPortraitModalOpen(true)}
+              className="min-h-[36px] px-3 rounded-xl bg-[#EDF4F2] hover:bg-[#DCEBE6] text-[#0F5C4D] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>پرتره استودیویی AI</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2198,6 +2208,23 @@ export function AnalysisReport({
         userKeypoints={geometric?.keypoints ?? null}
         onChangeFrame={(nextKey) => setTryOnFrameKey(nextKey)}
         onClose={() => setTryOnFrameKey(null)}
+      />
+
+      {/* AI Studio Portrait Preview & Prompt Copy Modal */}
+      <AiPortraitModal
+        open={portraitModalOpen}
+        onClose={() => setPortraitModalOpen(false)}
+        userImageDataUrl={imageDataUrl}
+        gender={effectiveGender}
+        isChild={isChild}
+        hairKey={topHairItem?.key ?? null}
+        hairLabelFa={topHairItem?.nameFa ?? null}
+        bangsId={effectiveGender === "female" && !isChild ? topBangs?.id ?? null : null}
+        bangsLabelFa={effectiveGender === "female" && !isChild ? topBangs?.nameFa ?? null : null}
+        glassesKey={topGlassesScored?.item.key ?? null}
+        glassesLabelFa={topGlassesScored?.item.nameFa ?? null}
+        beardKey={!hideBeard ? topBeardItem?.key ?? null : null}
+        beardLabelFa={!hideBeard ? topBeardItem?.nameFa ?? null : null}
       />
     </div>
   );
